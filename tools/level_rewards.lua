@@ -8,10 +8,14 @@
 --   CTaskAPP.GetStatus  {uid}
 --   CTaskAPP.Receive    {act_id, task_id = { ... }}
 --
+-- The Android page posts to `/ymicro/sapi` (the `simpleMicro` envelope) and
+-- keeps `uaasCookie`/`hagouid`; that is the route this tool uses.
+--
 -- Without arguments the tool is read-only. `--claim` collects every ready
--- task, spacing the calls. The per-level rewards and the medal preview are
--- granted automatically when the level goes up; there is no claim call for
--- them.
+-- task, spacing the calls. A task whose reply has no `suc_list` is not called
+-- collected until a fresh read shows it at `received`; otherwise it is
+-- retried. The per-level rewards and the medal preview are granted
+-- automatically when the level goes up; there is no claim call for them.
 --
 --   luajit tools/level_rewards.lua
 --   luajit tools/level_rewards.lua --claim
@@ -28,7 +32,9 @@ local core = hago.core
 local opts = {
   session = ".session.json",
   claim = false,
-  delay = 0.4,
+  delay = 1.0,
+  retries = 2,
+  backoff = 1.5,
   limit = nil,
   host = nil,
   timeout = 20,
@@ -42,7 +48,9 @@ usage: luajit tools/level_rewards.lua [options]
   --session FILE  session file (default .session.json)
   --claim         collect every ready task (writes to the account)
   --limit N       claim at most N tasks
-  --delay SEC     pause between claims (default 0.4)
+  --delay SEC     pause between claims (default 1.0)
+  --retries N     retries when the server did not grant a task (default 2)
+  --backoff SEC   pause before each retry (default 1.5)
   --host URL      gateway base URL (default: the session host)
   --timeout SEC   HTTP timeout (default 20)
   --json          print JSON
@@ -67,7 +75,8 @@ while index <= #arg do
     end
     opts[name:sub(3)] = value
     index = index + 2
-  elseif name == "--limit" or name == "--delay" or name == "--timeout" then
+  elseif name == "--limit" or name == "--delay" or name == "--timeout"
+    or name == "--retries" or name == "--backoff" then
     local value = tonumber(arg[index + 1])
     if not value then
       io.stderr:write(name, " needs a number\n")
@@ -125,6 +134,8 @@ if opts.claim and #hago.level_rewards.ready(status) > 0 then
   local results = client:claim_ready(status, {
     delay = opts.delay,
     limit = opts.limit,
+    retries = opts.retries,
+    backoff = opts.backoff,
   })
   for _, result in ipairs(results) do
     if result.error then

@@ -254,7 +254,9 @@ luajit tools/level_rewards.lua --claim --limit 3 --json
 ```
 
 Claims run one at a time with a pause, and a failed task is recorded without
-dropping the rest. The per-level rewards and the badge preview on the same page
+dropping the rest. An empty `suc_list` is not taken as collected: the task list
+is read again, and a task that is still ready is retried. The per-level rewards
+and the badge preview on the same page
 are granted when the level goes up — there is no claim call for them. The draw
 tab spends tickets and is deliberately left out. Read
 [docs/level-rewards.md](docs/level-rewards.md) for the bodies and the live

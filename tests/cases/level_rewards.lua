@@ -72,16 +72,23 @@ return {
     t.equal(calls[1].payload.uid, 42)
   end,
 
-  ["headers use the web cookie and the CTaskAPP route"] = function(t)
+  ["the request uses the Android sapi envelope"] = function(t)
     local c = client(function()
       return STATUS
     end)
     local headers = c:headers("GetStatus")
     t.equal(headers["Cookie"], "uaasCookie=a%2Bb%2Fc%2Cd; hagouid=42")
-    t.equal(headers["X-Ymicro-Api-Service-Name"], "net.ihago.money.api.userlevel")
-    t.equal(headers["X-Ymicro-Api-Method-Name"], "CTaskAPP.GetStatus")
-    t.equal(headers["Content-Type"], "application/json")
-    t.equal(headers["X-DeviceId"], string.rep("d", 32))
+    t.equal(headers["Content-Type"], "text/plain")
+    t.equal(headers["X-Ymicro-Api-Service-Name"], nil)
+
+    local params = c:params("GetStatus")
+    t.equal(params["method"], "CTaskAPP.GetStatus")
+    t.equal(params["sname"], "net.ihago.money.api.userlevel")
+    t.equal(params["X-DeviceId"], string.rep("d", 32))
+
+    local url = c:url("GetStatus")
+    t.ok(url:find(c.host .. "/ymicro/sapi?", 1, true) == 1)
+    t.ok(url:find("method=CTaskAPP.GetStatus", 1, true) ~= nil)
   end,
 
   ["claim posts the act id and one task id"] = function(t)
@@ -146,7 +153,7 @@ return {
         } },
       },
     })
-    local results = c:claim_ready(status, { delay = 0 })
+    local results = c:claim_ready(status, { delay = 0, retries = 0 })
     t.equal(#results, 2)
     t.equal(results[1].task.id, "TD_1")
     t.equal(results[1].rewards[1].id, 7)
@@ -154,5 +161,37 @@ return {
     t.equal(results[2].error.code, 1500)
     t.equal(calls[1].task_id[1], "TD_1")
     t.equal(calls[2].task_id[1], "TD_2")
+  end,
+
+  ["an empty claim that stays ready is an error"] = function(t)
+    local c = client(function(method)
+      if method == "Receive" then
+        return { result = {} }
+      end
+      return STATUS
+    end)
+    local status = hago.level_rewards.parse_status(STATUS)
+    local results = c:claim_ready(status, { delay = 0, retries = 1, backoff = 0 })
+    t.equal(#results, 1)
+    t.equal(results[1].task.id, "TD_1")
+    t.ok(results[1].error ~= nil)
+    t.ok(tostring(results[1].error.message):find("still ready", 1, true) ~= nil)
+  end,
+
+  ["an empty claim that flips to received is a skip"] = function(t)
+    local c = client(function(method)
+      if method == "Receive" then
+        return { result = {} }
+      end
+      return { act = { id = "A_TEST" }, list = { { tasks = {
+        { id = "TD_1", tid = "enter_audio_or_live_room", status = 3 },
+      } } } }
+    end)
+    local status = hago.level_rewards.parse_status(STATUS)
+    local results = c:claim_ready(status, { delay = 0, retries = 1, backoff = 0 })
+    t.equal(#results, 1)
+    t.equal(results[1].task.id, "TD_1")
+    t.equal(results[1].error, nil)
+    t.equal(results[1].rewards, nil)
   end,
 }

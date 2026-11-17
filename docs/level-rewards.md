@@ -14,14 +14,17 @@ and is out of scope on purpose.
 
 ## Transport
 
-The page uses the JSON gateway, not the app's protobuf dispatch:
+The page uses the JSON gateway, not the app's protobuf dispatch. On Android its
+`simpleMicro` middleware (`config-DO-l555m.js`) rewrites the call to
+`/ymicro/sapi`, turns the `X-*` headers into query parameters and sends the body
+as `Content-Type: text/plain`; the cookies stay in the header.
 
 | Item | Value |
 | --- | --- |
-| URL | `POST https://api.ihago.net/ymicro/api` (the session host) |
-| Body | JSON, `Content-Type: application/json` |
-| Service | `X-Ymicro-Api-Service-Name: net.ihago.money.api.userlevel` |
-| Method | `X-Ymicro-Api-Method-Name: CTaskAPP.GetStatus` or `CTaskAPP.Receive` |
+| URL | `POST https://api.ihago.net/ymicro/sapi?method=…&sname=…&X-DeviceId=…` |
+| Body | JSON, `Content-Type: text/plain` |
+| Service | query `sname=net.ihago.money.api.userlevel` |
+| Method | query `method=CTaskAPP.GetStatus` or `method=CTaskAPP.Receive` |
 | Auth | cookies `uaasCookie=<token>` and `hagouid=<uid>` |
 | Token | percent-encoded once, like the app's header |
 
@@ -83,8 +86,12 @@ The reply lists what was granted:
 }
 ```
 
-A task missing from `suc_list` did not grant anything. The client reports it as
-*already collected* and moves on; it is not a failure.
+A task missing from `suc_list` is **not** proof that it was granted. The server
+returned a bare `{"result": …}` for a task that was still `status = 2`, and the
+same task was collected afterwards by the page inside the app. The client
+therefore reads `GetStatus` again: `3` means *already collected*; `2` means the
+claim did not land, so it retries with a growing pause and finally reports a
+failure instead of inventing a *skip*.
 
 ## Usage
 
@@ -115,12 +122,14 @@ Against Hago 5.56.2 with a test account:
 - `GetStatus` returned 12 tasks, 9 with `status = 2`;
 - `Receive` on one returned `suc_list` with the task and its rewards, and a
   fresh `GetStatus` showed `status = 3`;
-- collecting the other 8 returned `suc_list` every time; one task
-  (`create_room_sum`) stayed at `status = 2` and a new `Receive` came back
-  without `suc_list` — hence the *skip*;
+- collecting the next 8 returned `suc_list` every time; the ninth
+  (`create_room_sum`) got a `{"result": …}` without `suc_list` and stayed at
+  `status = 2`;
+- claiming that task from the page inside the app moved it to `status = 3`, so
+  the server did accept it — the empty reply was not "already collected";
 - titles follow `X-Lang`; rewards are the `reward_type:reward_id` pairs with
   `amount`.
 
-The offline cases (`tests/cases/level_rewards.lua`) cover parsing, the cookie,
-the `Receive` body and continuing after an error. The live check is the CLI
-itself.
+The offline cases (`tests/cases/level_rewards.lua`) cover parsing, the `sapi`
+envelope, the `Receive` body, verifying an empty reply and continuing after an
+error. The live check is the CLI itself.

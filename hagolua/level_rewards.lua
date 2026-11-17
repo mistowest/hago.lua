@@ -1,9 +1,11 @@
 -- The user-level page's task rewards, over the web JSON gateway.
 --
 -- The level page (`/a/user-level/`) is a web app: it posts JSON to
--- `/ymicro/api` and authenticates with the cookies the app injects into its
--- WebView (`uaasCookie` and `hagouid`), not with `X-Auth-Token`. The two calls
--- that matter are `CTaskAPP.GetStatus` (`{uid}` -> act + tasks) and
+-- `/ymicro/sapi` and authenticates with the cookies the app injects into its
+-- WebView (`uaasCookie` and `hagouid`), not with `X-Auth-Token`. On Android the
+-- page's `simpleMicro` middleware moves the `X-*` headers to the query string
+-- and sends `Content-Type: text/plain`; that is the envelope used here. The two
+-- calls that matter are `CTaskAPP.GetStatus` (`{uid}` -> act + tasks) and
 -- `CTaskAPP.Receive` (`{act_id, task_id = {id}}` -> `suc_list`). Both live
 -- under `net.ihago.money.api.userlevel`.
 --
@@ -19,6 +21,7 @@ local M = {}
 M.SERVICE = "net.ihago.money.api.userlevel"
 M.MODULE = "CTaskAPP"
 M.ORIGIN = "https://www.ihago.net"
+M.WEB_PATH = "/ymicro/sapi"
 
 M.NONE, M.DOING, M.READY, M.RECEIVED = 0, 1, 2, 3
 
@@ -38,22 +41,35 @@ function M.new(session, opts)
   }, Client)
 end
 
-function Client:url()
-  return self.host .. config.DISPATCH_PATH
+--- The `simpleMicro` query: service, method and the device headers.
+function Client:params(method)
+  local seq = core.now_ms()
+  local params = self.session.device:header_map()
+  params["method"] = M.MODULE .. "." .. method
+  params["sname"] = M.SERVICE
+  params["hago-seq-id"] = tostring(seq)
+  params["X-Request-Id"] = "hago-level-" .. seq
+  return params
+end
+
+function Client:url(method)
+  local parts = {}
+  for name, value in pairs(self:params(method)) do
+    parts[#parts + 1] = config.percent_encode(name) .. "=" .. config.percent_encode(value)
+  end
+  table.sort(parts)
+  return self.host .. M.WEB_PATH .. "?" .. table.concat(parts, "&")
 end
 
 function Client:headers(method)
-  local seq = core.now_ms()
-  local headers = self.session.device:header_map()
-  headers["Content-Type"] = "application/json"
-  headers["Cookie"] = "uaasCookie=" .. self.session:header_token()
-    .. "; hagouid=" .. self.session.uid
-  headers["X-Ymicro-Api-Service-Name"] = M.SERVICE
-  headers["X-Ymicro-Api-Method-Name"] = M.MODULE .. "." .. method
-  headers["hago-seq-id"] = tostring(seq)
-  headers["X-Request-Id"] = "hago-level-" .. seq
-  headers["Origin"] = M.ORIGIN
-  return headers
+  return {
+    ["Content-Type"] = "text/plain",
+    ["Accept"] = "application/json, text/plain, */*",
+    ["Cookie"] = "uaasCookie=" .. self.session:header_token()
+      .. "; hagouid=" .. self.session.uid,
+    ["Origin"] = M.ORIGIN,
+    ["Referer"] = M.ORIGIN .. "/a/user-level/index.html",
+  }
 end
 
 local function check(method, body)
@@ -77,7 +93,7 @@ function Client:request(method, payload)
   if self.send then
     return check(method, self.send(method, payload))
   end
-  local reply = core.post(self:url(), core.json_encode(payload), self:headers(method), self.timeout_ms)
+  local reply = core.post(self:url(method), core.json_encode(payload), self:headers(method), self.timeout_ms)
   if reply.status ~= 200 then
     error(string.format("HTTP %d: %s", reply.status, (reply.body or ""):sub(1, 200)), 0)
   end
@@ -159,6 +175,18 @@ function M.ready(status)
   return ready
 end
 
+function M.find(status, task_id)
+  for _, task in ipairs(status.tasks) do
+    if task.id == task_id then
+      return task
+    end
+  end
+end
+
+function M.status_name(status)
+  return STATUS_NAMES[status] or tostring(status)
+end
+
 function M.counts(status)
   local counts = { none = 0, doing = 0, ready = 0, received = 0 }
   for _, task in ipairs(status.tasks) do
@@ -189,8 +217,8 @@ function Client:status()
   return M.parse_status(body)
 end
 
---- Collect one task. `nil` means the server did not list it in `suc_list`
---- (already granted, or not grantable).
+--- Collect one task. `nil` means the server did not list it in `suc_list`;
+--- that is not proof it was granted, so the caller re-reads the list.
 function Client:claim(act_id, task_id)
   local body = self:request("Receive", { act_id = act_id, task_id = { task_id } })
   for _, item in ipairs(body.suc_list or {}) do
@@ -205,11 +233,47 @@ function Client:claim(act_id, task_id)
   return nil
 end
 
---- Claim every ready task. One failure is recorded and the loop goes on.
+--- One task, retried until it is granted or a fresh read proves it received.
+--- Returns `rewards` on a grant, `nil` for a verified skip, or an error.
+function Client:_claim_one(act_id, task, retries, backoff)
+  local last
+  for attempt = 0, retries do
+    if attempt > 0 then
+      core.sleep_ms(math.floor(backoff * attempt * 1000))
+    end
+    local ok, rewards = pcall(self.claim, self, act_id, task.id)
+    if not ok then
+      last = rewards
+    elseif rewards ~= nil then
+      return rewards
+    else
+      local ok_status, fresh = pcall(self.status, self)
+      if not ok_status then
+        return nil, fresh
+      end
+      local current = M.find(fresh, task.id)
+      if current == nil or current.status == M.RECEIVED then
+        return nil
+      end
+      last = {
+        kind = "api",
+        message = "not granted: " .. (task.tid ~= "" and task.tid or task.id)
+          .. " is still " .. M.status_name(current.status),
+      }
+    end
+  end
+  return nil, last
+end
+
+--- Claim every ready task. An empty `suc_list` is verified against a fresh
+--- read: only a task at `received` counts as already collected. One that is
+--- still ready is retried, and one failure does not discard the rest.
 function Client:claim_ready(status, opts)
   opts = opts or {}
-  local delay = opts.delay or 0.4
+  local delay = opts.delay or 1.0
   local limit = opts.limit
+  local retries = opts.retries or 2
+  local backoff = opts.backoff or 1.5
   local ready = M.ready(status)
   local done = {}
   for index, task in ipairs(ready) do
@@ -219,11 +283,11 @@ function Client:claim_ready(status, opts)
     if index > 1 and delay > 0 then
       core.sleep_ms(math.floor(delay * 1000))
     end
-    local ok, result = pcall(self.claim, self, status.act_id, task.id)
-    if ok then
-      done[#done + 1] = { task = task, rewards = result }
+    local rewards, err = self:_claim_one(status.act_id, task, retries, backoff)
+    if err then
+      done[#done + 1] = { task = task, error = err }
     else
-      done[#done + 1] = { task = task, error = result }
+      done[#done + 1] = { task = task, rewards = rewards }
     end
   end
   return done
