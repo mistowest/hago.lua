@@ -6,14 +6,22 @@
   `ikxd_cproxy` WebSocket, `ikxd.cproxy.CProxy` framing (header, uri, body at
   field number = uri), gzip expansion, join/leave/heartbeat bodies, sequence
   numbering, and the two read loops (`run`, `frames`) with the heartbeat clock
-  driven by `HeartbeatRes.next`.
+  driven by `HeartbeatRes.next` and an optional `duration_ms` deadline.
 - Rust core: `ws_open` (tungstenite) returning a socket userdata with
   `send` / `recv` / `close` / `url` / `alive`, and `gunzip`.
 - `hago.realtime` exported; `connect` accepts an injected socket so the module
   is testable offline.
+- `tools/realtime.lua`: connect, join a party and print frames (`--json` for
+  one object per line).
+- Verified against the live server: RFC 6455 upgrade, `JoinRoomReq` accepted,
+  `ProbeNotify` on connect, `HeartbeatRes` (`next = 15`) after each heartbeat,
+  and an `ack` (`uri = 0`, `header.code = 4`) for an unroutable uri.
 - Docs: `docs/realtime.md`; README gains a realtime section and the status no
   longer says pushes are unimplemented.
-- Tests: 15 realtime cases (139 total).
+- Client: `client:batch(specs)` (sequential, one Response per spec, failures
+  carried in `:error()`), plus `hago.namespaces()` / `hago.endpoint(key)` route
+  discovery without touching the network.
+- Tests: 23 new cases (147 total).
 
 ## 0.1.0
 

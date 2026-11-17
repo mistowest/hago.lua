@@ -102,6 +102,18 @@ return {
     t.equal(decoded.body, "raw-body")
   end,
 
+  ["an unroutable frame comes back as an ack"] = function(t)
+    -- What the server sends for an unknown uri: empty body, code 4, and the
+    -- seqid of the frame it refused.
+    local frame = realtime.encode({ sname = "ikxd_cproxy_d", seqid = 2, code = 4 }, 0, "")
+    local decoded = realtime.decode(frame)
+    t.equal(decoded.uri, 0)
+    t.equal(decoded.kind, "ack")
+    t.equal(decoded.header.code, 4)
+    t.equal(decoded.header.seqid, 2)
+    t.equal(decoded.body, "")
+  end,
+
   ["gzip frames are expanded first"] = function(t)
     local decoded = realtime.decode(TOAST_GZIP)
     t.equal(decoded.uri, 11)
@@ -218,6 +230,18 @@ return {
       now = function() return clock.value end,
     })
     t.equal(reason, "closed")
+    t.equal(#socket.sent, 0)
+  end,
+
+  ["run stops at its own deadline"] = function(t)
+    local clock = { value = 0, step = 5000 }
+    local rt, socket = connected({ false }, { interval_ms = 30000 }, clock)
+    local _, reason = rt:run(nil, {
+      interval_ms = 0,
+      duration_ms = 1000,
+      now = function() return clock.value end,
+    })
+    t.equal(reason, "stopped")
     t.equal(#socket.sent, 0)
   end,
 

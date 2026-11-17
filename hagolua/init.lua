@@ -52,4 +52,9 @@ M.load_session = config.load_session
 --- Create a client. `session` may be nil for unauthenticated dispatch calls.
 M.client = client.new
 
+--- Route table introspection, no network: `hago.namespaces()` groups the
+--- endpoints, `hago.endpoint(key)` returns the routing tuple.
+M.namespaces = client.namespaces
+M.endpoint = client.endpoint
+
 return M

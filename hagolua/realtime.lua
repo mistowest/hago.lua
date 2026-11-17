@@ -39,6 +39,9 @@ local URI_NAMES = {}
 for name, uri in pairs(protocol.CPROXY_URI) do
   URI_NAMES[uri] = name
 end
+-- The server answers a frame it could not route with an empty body and the
+-- offending `seqid` echoed in the header, `header.code = 4`.
+URI_NAMES[0] = "ack"
 
 local function device_of(session)
   return session and session.device or nil
@@ -221,6 +224,10 @@ local function step(self, opts, state)
   local interval_ms = state.interval_ms
   local timeout_ms = state.timeout_ms
 
+  if state.stop_at and now() >= state.stop_at then
+    return nil, "stopped"
+  end
+
   local wait = timeout_ms
   if interval_ms > 0 then
     wait = math.max(0, math.min(wait, state.next_heartbeat - now()))
@@ -257,6 +264,7 @@ local function state_for(opts)
     interval_ms = interval_ms,
     timeout_ms = opts.timeout_ms or 5000,
     next_heartbeat = now() + interval_ms,
+    stop_at = opts.duration_ms and (now() + opts.duration_ms) or nil,
   }
 end
 
@@ -264,7 +272,8 @@ end
 ---
 --- Options: `timeout_ms` per read (5000), `interval_ms` between heartbeats
 --- (30000, `0` disables), `game_id` / `back_ground` / `changed` for the
---- heartbeat body, and `now` (the clock, for tests).
+--- heartbeat body, `duration_ms` to stop by the clock, and `now` (the clock,
+--- for tests).
 function Realtime:run(handler, opts)
   opts = opts or {}
   local state = state_for(opts)
@@ -276,6 +285,8 @@ function Realtime:run(handler, opts)
       end
     elseif reason == "closed" then
       return nil, "closed"
+    elseif reason == "stopped" then
+      return nil, "stopped"
     end
   end
 end
@@ -292,7 +303,7 @@ function Realtime:frames(opts)
       if frame then
         return frame
       end
-      if reason == "closed" then
+      if reason == "closed" or reason == "stopped" then
         return nil
       end
     end

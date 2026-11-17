@@ -124,6 +124,58 @@ function Client:adopt(session)
   return self
 end
 
+--- Run several calls and return one `Response` per spec.
+---
+--- A spec is `{ key = "base.api.entry.get", body = "\8\1" }` or
+--- `{ route = "base.api.entry/get", body = … }`. Nothing raises per call:
+--- a failed spec yields a Response whose `:error()` says why, so one bad call
+--- does not drop the rest. Calls run one after another — LuaJIT has a single
+--- thread per client, so this is not the parallel batch a threaded client can
+--- offer.
+function Client:batch(specs)
+  local out = {}
+  for index, spec in ipairs(specs) do
+    local key = spec.key
+    if not key and spec.route then
+      key = spec.route:gsub("/", ".", 1)
+    end
+    if not key then
+      error(string.format("batch entry %d has no key/route", index), 2)
+    end
+    out[index] = self:try_call(key, spec.body)
+  end
+  return out
+end
+
+--- Group the route table as `namespace -> sorted method names`. No network.
+function M.namespaces()
+  local out = {}
+  for key in pairs(endpoints) do
+    local prefix, name = key:match("^(.*)%.([^.]*)$")
+    if prefix then
+      local bucket = out[prefix]
+      if not bucket then
+        bucket = {}
+        out[prefix] = bucket
+      end
+      bucket[#bucket + 1] = name
+    end
+  end
+  for _, bucket in pairs(out) do
+    table.sort(bucket)
+  end
+  return out
+end
+
+--- The routing tuple for a dotted key: service, method, module.
+function M.endpoint(key)
+  local entry = endpoints[key]
+  if not entry then
+    error(string.format("unknown endpoint %q", key), 2)
+  end
+  return entry.service, entry.method, entry.module
+end
+
 function Client:uid()
   return self.session and self.session.uid or ""
 end

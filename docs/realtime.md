@@ -4,10 +4,12 @@ Dispatch calls are request/response: one POST, one reply. Party chat, notices
 and kicks also travel on a second connection that stays open, a WebSocket at
 `/ikxd_cproxy`. `hagolua.realtime` owns that socket.
 
-The channel is **experimental**. Some networks see the server answer the
-upgrade with a plain HTTP status instead of `101 Switching Protocols`, and the
-client raises. Everything else in this repository (login, RPCs, `SendMsg`) works
-without it, so treat realtime as an extra, not a requirement.
+Everything here was checked against the live server: the upgrade is a normal
+RFC 6455 handshake, `JoinRoomReq` is accepted, `HeartbeatReq` is answered, and
+the server sends its own `ProbeNotify` right after connecting. When a network
+answers the upgrade with a plain HTTP status instead of `101`, `connect` raises
+and the rest of the client keeps working — realtime is an extra, not a
+requirement.
 
 ## URL and handshake
 
@@ -53,6 +55,7 @@ body up in the preserved unknown fields.
 
 | uri | Name | Body |
 | --- | --- | --- |
+| 0 | `ack` | — (empty; `header.code` carries the outcome) |
 | 11 | `toast_notify` | `ToastNotify` — message, logout, multi-app, kick reason |
 | 12 | `join_room_req` | `JoinRoomReq` — `room_id` |
 | 13 | `join_room_res` | `JoinRoomRes` |
@@ -61,6 +64,7 @@ body up in the preserved unknown fields.
 | 16 | `heartbeat_req` | `HeartbeatReq` — game id, changed, background |
 | 17 | `heartbeat_res` | `HeartbeatRes` — `next` in seconds |
 | 18 | `probe_notify` | `ProbeNotify` — timestamp |
+| 19 | `probe_req` | `ProbeReq` — refused by the server (`ack` with `code = 4`) |
 
 There is also `ikxd.cproxy.InnerV2` in `hagolua.protocol`, an older envelope
 with a fixed `payload` field. The framing above is what the app uses on this
@@ -80,6 +84,24 @@ print(#frame.body)          --> byte length, always available
 ```
 
 Frames that arrive gzipped (magic `\31\139`) are expanded before decoding.
+
+## What the server sends
+
+- **`ProbeNotify` (18)** immediately after the socket opens, with a timestamp
+  in **nanoseconds**. It is informational: the connection stayed healthy for
+  minutes without an answer, and uri 19 is rejected, so there is nothing to
+  reply with.
+- **`HeartbeatRes` (17)** roughly one `next` interval (15 s) after each
+  `HeartbeatReq`, with `next = 15`.
+- **`Ack` (0)** for a frame the server could not route: empty body,
+  `header.code = 4`, and `header.seqid` echoing the offending frame. A frame
+  the server accepts is not acked — `JoinRoomReq` gets no reply of its own.
+- Frames with no body and a low uri (`2`, `4`) also show up; they carry no
+  payload and can be ignored.
+
+Lua numbers are doubles, so an int64 above 2⁵³ loses precision. That includes
+the probe timestamp. When you need to echo such a value, send the raw
+`frame.body` back instead of decoding and re-encoding it.
 
 ## Sending
 
@@ -115,18 +137,19 @@ Heartbeats matter: the server sends `HeartbeatRes.next` in **seconds**, and a
 silent socket is eventually dropped. Two loops do that for you.
 
 `run(handler)` calls `handler(frame, rt)` per frame until the handler returns
-`false` (it then returns `nil, "stopped"`) or the socket closes (`"closed"`).
-Timeouts are not the end — they are when the heartbeat is sent:
+`false` (it then returns `nil, "stopped"`), the deadline passes, or the socket
+closes (`"closed"`). Timeouts are not the end — they are when the heartbeat is
+sent:
 
 ```lua
 rt:run(function(frame)
-  if frame.uri == hago.protocol.CPROXY_URI.toast_notify then
+  if frame.kind == "toast_notify" then
     print("toast:", frame.toast.msg)
     if frame.toast.logout then
       return false
     end
   end
-end, { interval_ms = 30000 })
+end, { interval_ms = 30000, duration_ms = 60000 })
 ```
 
 `frames(opts)` is the iterator form, with the same clock:
@@ -138,8 +161,19 @@ end
 ```
 
 Options for both: `timeout_ms` per read (5000), `interval_ms` between
-heartbeats (30000, `0` disables), `game_id` / `back_ground` / `changed` for the
-heartbeat body. `now` replaces the clock in tests.
+heartbeats (30000, `0` disables), `duration_ms` to stop by the clock,
+`game_id` / `back_ground` / `changed` for the heartbeat body. `now` replaces
+the clock in tests.
+
+## Watching a party
+
+`tools/realtime.lua` connects, joins and prints every frame; `--json` gives one
+object per line:
+
+```sh
+luajit tools/realtime.lua --cid C_123_V2_BR_0_BR --seconds 30
+luajit tools/realtime.lua --cid https://…/d/abc123456 --seconds 60 --heartbeat 15000
+```
 
 ## Closing
 
@@ -152,5 +186,6 @@ server uses are listed in `protocol.WS_CLOSE` (`kick_off = 4000`,
 ## Tests
 
 `tests/cases/realtime.lua` runs the whole module offline: `connect` accepts an
-injected `socket`, so URL building, headers, framing, gzip, sequencing, both
-read loops and the heartbeat clock are checked without a network.
+injected `socket`, so URL building, headers, framing, gzip, acknowledgement,
+sequencing, both read loops and the heartbeat clock are checked without a
+network.

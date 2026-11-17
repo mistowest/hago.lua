@@ -27,7 +27,7 @@ y-micro can be called from here.
 | Route table | `hagolua/endpoints.lua` | 1840 service/method pairs, generated from the app |
 | Transport | `hagolua/transport.lua` | device headers, auth token, dispatch POST |
 | Replies | `hagolua/rest.lua` | `common.Result` parsing, typed errors |
-| Client | `hagolua/client.lua` | namespaced access: `client.base.api.entry.get` |
+| Client | `hagolua/client.lua` | namespaced access, batch, route discovery |
 | Login | `hagolua/login.lua`, `hagolua/oauth.lua` | third-party/guest login, Google loopback + PKCE |
 | Session | `hagolua/config.lua` | device identity, hosts, 0600 session files |
 | Parties | `hagolua/party.lua` | ref/link resolution, `Enter`, `SendMsg` |
@@ -100,6 +100,30 @@ local protocol = hago.protocol
 local body = protocol.encode(protocol.GET_CINFO_REQ, { cid = "123" })
 local reply = client.channel.srv.mgr.get_cinfo:response(body)
 print(reply:decode(protocol.CHANNEL_INFO_RES).cinfo.name)
+```
+
+Several calls in one go, with no exception escaping:
+
+```lua
+local replies = client:batch({
+  { key = "base.api.entry.get", body = "\8\1" },
+  { key = "channel.srv.mgr.get_my_joined", body = "\32\1" },
+})
+for _, reply in ipairs(replies) do
+  print(reply.route, reply:ok(), reply:error() and reply:error().kind)
+end
+```
+
+`batch` runs the specs in order and returns one `Response` per entry; a failed
+call is a Response with `:error()` set, not a raised error. LuaJIT has one
+thread per client, so this is sequencing, not the parallel batch a threaded
+client can offer.
+
+The route table is readable without touching the network:
+
+```lua
+local namespaces = hago.namespaces()          -- {["base.api.entry"] = {"get", ...}, ...}
+local service, method, module = hago.endpoint("base.api.entry.get")
 ```
 
 ## Login
@@ -186,14 +210,23 @@ end)
 ```
 
 `rt:frames(opts)` is the iterator form, `rt:recv(ms)` the single read, and
-`rt:join` / `rt:leave` / `rt:heartbeat` build the bodies for you. Frames are
-decoded to a `kind` plus raw `body`; uris without a spec still expose their
-bytes.
+`rt:join` / `rt:leave` / `rt:heartbeat` build the bodies for you. `run` takes
+`duration_ms` and sends the heartbeat on the interval the reply asks for
+(`HeartbeatRes.next`, 15 s). Frames decode to a `kind` plus raw `body`; uris
+without a spec still expose their bytes, and a frame the server could not route
+comes back as `kind = "ack"` with `header.code`.
 
-The channel is experimental: some networks see the upgrade refused with a plain
-HTTP status instead of `101`, and the client raises. Login, RPCs and `SendMsg`
-do not depend on it. Read [docs/realtime.md](docs/realtime.md) for the frame
-layout, the uri table and the close codes.
+Verified live: the upgrade is a normal RFC 6455 handshake, `JoinRoomReq` is
+accepted, and the server sends `ProbeNotify` on connect and `HeartbeatRes` after
+each heartbeat. When a network answers the upgrade with a plain HTTP status
+instead of `101`, `connect` raises and login/RPCs/`SendMsg` keep working.
+
+```sh
+luajit tools/realtime.lua --cid <ref|cid> --seconds 30
+```
+
+Read [docs/realtime.md](docs/realtime.md) for the frame layout, the uri table,
+the acknowledgement rule and the close codes.
 
 ## Endpoints
 
@@ -230,6 +263,7 @@ hagolua/endpoints.lua        generated route table
 tools/gen_endpoints.lua      route-table generator
 tools/login.lua              login CLI
 tools/session.lua            show/check the saved session
+tools/realtime.lua           watch the realtime channel of a party
 tools/send_msg.lua           party message CLI
 examples/                    runnable hello and send-to-party scripts
 tests/                       self-contained test runner and cases
