@@ -1,9 +1,10 @@
 //! Rust core for the LuaJIT client.
 //!
 //! The split mirrors a native extension: Rust owns the pieces that are painful
-//! in Lua (TLS HTTP, block ciphers, JSON, a one-shot loopback server), while the
-//! protocol itself lives in Lua. Every function takes and returns plain Lua
-//! values, so the Lua side never sees a handle.
+//! in Lua (TLS HTTP, WebSocket, block ciphers, JSON, a one-shot loopback
+//! server), while the protocol itself lives in Lua. The only handle that
+//! crosses the boundary is the open WebSocket; everything else takes and
+//! returns plain Lua values.
 
 use std::fs::File;
 use std::io::{Read, Write};
@@ -15,6 +16,12 @@ use cbc::cipher::block_padding::Pkcs7;
 use cbc::cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit};
 use mlua::prelude::*;
 use serde_json::{Map as JsonMap, Value as Json};
+use tungstenite::client::IntoClientRequest;
+use tungstenite::http::{HeaderName, HeaderValue};
+use tungstenite::stream::MaybeTlsStream;
+use tungstenite::{Message, WebSocket};
+
+type Socket = WebSocket<MaybeTlsStream<std::net::TcpStream>>;
 
 type TripleDesEnc = cbc::Encryptor<des::TdesEde3>;
 type TripleDesDec = cbc::Decryptor<des::TdesEde3>;
@@ -392,6 +399,159 @@ fn percent_decode(input: &str) -> String {
     String::from_utf8_lossy(&out).to_string()
 }
 
+// -- WebSocket -------------------------------------------------------------
+
+/// An open socket. `None` after `close`, so repeated closes are harmless.
+struct WsHandle {
+    socket: Option<Socket>,
+    url: String,
+}
+
+fn set_read_timeout(socket: &Socket, timeout: Option<Duration>) -> std::io::Result<()> {
+    match socket.get_ref() {
+        MaybeTlsStream::Plain(stream) => stream.set_read_timeout(timeout),
+        MaybeTlsStream::Rustls(stream) => stream.sock.set_read_timeout(timeout),
+        _ => Ok(()),
+    }
+}
+
+fn set_write_timeout(socket: &Socket, timeout: Option<Duration>) -> std::io::Result<()> {
+    match socket.get_ref() {
+        MaybeTlsStream::Plain(stream) => stream.set_write_timeout(timeout),
+        MaybeTlsStream::Rustls(stream) => stream.sock.set_write_timeout(timeout),
+        _ => Ok(()),
+    }
+}
+
+fn ws_error(err: tungstenite::Error) -> LuaError {
+    match err {
+        tungstenite::Error::Http(response) => lua_err(format!(
+            "websocket handshake rejected: HTTP {}",
+            response.status()
+        )),
+        other => lua_err(format!("websocket: {other}")),
+    }
+}
+
+impl LuaUserData for WsHandle {
+    fn add_methods<M: LuaUserDataMethods<Self>>(methods: &mut M) {
+        methods.add_method_mut("send", |_, this, data: LuaString| {
+            let socket = this
+                .socket
+                .as_mut()
+                .ok_or_else(|| lua_err("websocket is closed"))?;
+            socket.send(Message::Binary(bytes(data))).map_err(ws_error)?;
+            socket.flush().map_err(ws_error)?;
+            Ok(())
+        });
+
+        // `recv(timeout_ms)` -> `data` or `nil, reason`. `reason` is
+        // `"timeout"` when nothing arrived in time and `"closed"` when the peer
+        // went away.
+        methods.add_method_mut("recv", |lua, this, timeout_ms: Option<u64>| {
+            let socket = this
+                .socket
+                .as_mut()
+                .ok_or_else(|| lua_err("websocket is closed"))?;
+            let deadline =
+                Instant::now() + Duration::from_millis(timeout_ms.unwrap_or(5000).max(1));
+
+            loop {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    return Ok((None, Some("timeout")));
+                }
+                if let Err(err) = set_read_timeout(socket, Some(remaining)) {
+                    return Err(lua_err(format!("websocket timeout: {err}")));
+                }
+
+                match socket.read() {
+                    Ok(Message::Binary(data)) => {
+                        return Ok((Some(lua.create_string(data)?), None))
+                    }
+                    Ok(Message::Text(text)) => {
+                        return Ok((Some(lua.create_string(text.as_bytes())?), None))
+                    }
+                    Ok(Message::Ping(payload)) => {
+                        socket.send(Message::Pong(payload)).map_err(ws_error)?;
+                        socket.flush().map_err(ws_error)?;
+                    }
+                    Ok(Message::Pong(_)) | Ok(Message::Frame(_)) => {}
+                    Ok(Message::Close(_)) => return Ok((None, Some("closed"))),
+                    Err(tungstenite::Error::Io(err))
+                        if err.kind() == std::io::ErrorKind::WouldBlock
+                            || err.kind() == std::io::ErrorKind::TimedOut =>
+                    {
+                        return Ok((None, Some("timeout")))
+                    }
+                    Err(tungstenite::Error::ConnectionClosed)
+                    | Err(tungstenite::Error::AlreadyClosed) => {
+                        return Ok((None, Some("closed")))
+                    }
+                    Err(err) => return Err(ws_error(err)),
+                }
+            }
+        });
+
+        methods.add_method_mut("close", |_, this, ()| {
+            if let Some(mut socket) = this.socket.take() {
+                let _ = socket.close(None);
+                let _ = socket.flush();
+            }
+            Ok(())
+        });
+
+        methods.add_method("url", |_, this, ()| Ok(this.url.clone()));
+        methods.add_method("alive", |_, this, ()| Ok(this.socket.is_some()));
+    }
+}
+
+/// `ws_open(url, headers, timeout_ms)` -> handle. Raises on refusal, including
+/// a handshake the server answers with something other than 101.
+fn ws_open(
+    lua: &Lua,
+    (url, headers, timeout_ms): (String, Option<LuaTable>, Option<u64>),
+) -> LuaResult<LuaAnyUserData> {
+    let mut request = url
+        .as_str()
+        .into_client_request()
+        .map_err(|err| lua_err(format!("websocket url: {err}")))?;
+    if let Some(table) = headers {
+        for pair in table.pairs::<String, String>() {
+            let (name, value) = pair?;
+            let name = HeaderName::from_bytes(name.as_bytes())
+                .map_err(|err| lua_err(format!("websocket header {name}: {err}")))?;
+            let value = HeaderValue::from_str(&value)
+                .map_err(|err| lua_err(format!("websocket header value: {err}")))?;
+            request.headers_mut().insert(name, value);
+        }
+    }
+
+    let (socket, _response) = tungstenite::connect(request).map_err(ws_error)?;
+    if let Some(ms) = timeout_ms {
+        let timeout = Some(Duration::from_millis(ms.max(1)));
+        set_read_timeout(&socket, timeout).map_err(|err| lua_err(err.to_string()))?;
+        set_write_timeout(&socket, timeout).map_err(|err| lua_err(err.to_string()))?;
+    }
+
+    lua.create_userdata(WsHandle {
+        socket: Some(socket),
+        url,
+    })
+}
+
+/// `gunzip(bytes)` -> bytes. Realtime frames may arrive gzipped.
+fn gunzip(lua: &Lua, data: LuaString) -> LuaResult<LuaString> {
+    use flate2::read::GzDecoder;
+    let raw = bytes(data);
+    let mut decoder = GzDecoder::new(raw.as_slice());
+    let mut out = Vec::new();
+    decoder
+        .read_to_end(&mut out)
+        .map_err(|err| lua_err(format!("gzip: {err}")))?;
+    lua.create_string(out)
+}
+
 // -- misc ------------------------------------------------------------------
 
 fn now_ms(_lua: &Lua, _: ()) -> LuaResult<i64> {
@@ -472,6 +632,8 @@ fn hago_core(lua: &Lua) -> LuaResult<LuaTable> {
 
     exports.set("now_ms", lua.create_function(now_ms)?)?;
     exports.set("uuid4", lua.create_function(uuid4)?)?;
+    exports.set("ws_open", lua.create_function(ws_open)?)?;
+    exports.set("gunzip", lua.create_function(gunzip)?)?;
     exports.set("version", "0.1.0")?;
 
     Ok(exports)

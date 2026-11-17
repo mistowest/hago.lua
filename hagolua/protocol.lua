@@ -56,6 +56,87 @@ M.INNER_V2 = def("ikxd.cproxy.InnerV2", function(m)
   m:add(3, "payload", "bytes")
 end)
 
+-- Realtime frames. `ikxd.cproxy.CProxy` carries the routing header, the uri
+-- and one typed body; the body's field number is the uri value itself, so the
+-- envelope is uniform and a caller can read an unknown body as raw bytes.
+M.CPROXY = def("ikxd.cproxy.CProxy", function(m)
+  m:add(1, "header", "message", { message = M.HEADER })
+  m:add(2, "uri", "int")
+  for uri = 11, 18 do
+    m:add(uri, "p" .. uri, "bytes")
+  end
+end)
+
+M.TOAST_NOTIFY = def("ikxd.cproxy.ToastNotify", function(m)
+  m:add(1, "msg", "string")
+  m:add(2, "logout", "bool")
+  m:add(3, "multi_app", "bool")
+  m:add(4, "toast", "string")
+  m:add(5, "reason", "int")
+end)
+
+M.JOIN_ROOM_REQ = def("ikxd.cproxy.JoinRoomReq", function(m)
+  m:add(1, "room_id", "string")
+end)
+
+M.JOIN_ROOM_RES = def("ikxd.cproxy.JoinRoomRes", function(m)
+  m:add(1, "room_id", "string")
+end)
+
+M.LEAVE_ROOM_REQ = def("ikxd.cproxy.LeaveRoomReq", function(m)
+  m:add(1, "room_id", "string")
+end)
+
+M.LEAVE_ROOM_RES = def("ikxd.cproxy.LeaveRoomRes", function(m)
+  m:add(1, "room_id", "string")
+end)
+
+M.HEARTBEAT_REQ = def("ikxd.cproxy.HeartbeatReq", function(m)
+  m:add(1, "game_id", "string")
+  m:add(2, "changed", "bool")
+  m:add(3, "back_ground", "bool")
+end)
+
+M.HEARTBEAT_RES = def("ikxd.cproxy.HeartbeatRes", function(m)
+  m:add(1, "next", "int")
+  m:add(2, "timestamp", "int")
+end)
+
+M.PROBE_NOTIFY = def("ikxd.cproxy.ProbeNotify", function(m)
+  m:add(1, "ts", "int")
+end)
+
+M.PROBE_REQ = def("ikxd.cproxy.ProbeReq", function(m)
+  m:add(1, "ts", "int")
+end)
+
+-- Uri values are also the CProxy field numbers.
+M.CPROXY_URI = {
+  none = 0,
+  toast_notify = 11,
+  join_room_req = 12,
+  join_room_res = 13,
+  leave_room_req = 14,
+  leave_room_res = 15,
+  heartbeat_req = 16,
+  heartbeat_res = 17,
+  probe_notify = 18,
+}
+
+M.CPROXY_SNAME = "ikxd_cproxy_d"
+
+M.WS_CLOSE = {
+  none = 0,
+  kick_off = 4000,
+  disconnect = 4001,
+  banned = 4002,
+  version_not_supported = 4003,
+  multi_app = 4004,
+  forbidden_login_testenv = 4010,
+  token_invalid = 4101,
+  token_not_authorized = 4102,
+}
+
 M.IMMSG_SECTION = def("biz.IMMsgSection", function(m)
   m:add(1, "type", "int")
   m:add(2, "color", "string")

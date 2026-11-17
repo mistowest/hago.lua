@@ -31,6 +31,7 @@ y-micro can be called from here.
 | Login | `hagolua/login.lua`, `hagolua/oauth.lua` | third-party/guest login, Google loopback + PKCE |
 | Session | `hagolua/config.lua` | device identity, hosts, 0600 session files |
 | Parties | `hagolua/party.lua` | ref/link resolution, `Enter`, `SendMsg` |
+| Realtime | `hagolua/realtime.lua` | cproxy WebSocket: frame codec, join/leave, heartbeat |
 | Views | `hagolua/model.lua` | stable names over decoded rooms, messages, users |
 | Helpers | `hagolua/util.lua` | sequence ids, pacing, retry, percent decoding |
 
@@ -165,6 +166,35 @@ luajit tools/send_msg.lua --to <ref|link|cid> --text "hello"
 See [docs/party.md](docs/party.md) for the reference formats, the typed views
 and the pacing helpers.
 
+## Realtime
+
+Party chat also arrives on a WebSocket that stays open, `/ikxd_cproxy`, in
+protobuf `ikxd.cproxy.CProxy` frames (header, uri, body at field number = uri).
+`hagolua.realtime` owns the socket, the sequence numbers and the heartbeat:
+
+```lua
+local rt = hago.realtime.connect(client)
+rt:join(room.cid)
+
+rt:run(function(frame)
+  if frame.kind == "toast_notify" then
+    print(frame.toast.msg)
+  elseif frame.uri == hago.protocol.CPROXY_URI.join_room_res then
+    print("joined", frame.room.room_id)
+  end
+end)
+```
+
+`rt:frames(opts)` is the iterator form, `rt:recv(ms)` the single read, and
+`rt:join` / `rt:leave` / `rt:heartbeat` build the bodies for you. Frames are
+decoded to a `kind` plus raw `body`; uris without a spec still expose their
+bytes.
+
+The channel is experimental: some networks see the upgrade refused with a plain
+HTTP status instead of `101`, and the client raises. Login, RPCs and `SendMsg`
+do not depend on it. Read [docs/realtime.md](docs/realtime.md) for the frame
+layout, the uri table and the close codes.
+
 ## Endpoints
 
 `hagolua/endpoints.lua` is data, not code: every request type in the app is
@@ -203,7 +233,7 @@ tools/session.lua            show/check the saved session
 tools/send_msg.lua           party message CLI
 examples/                    runnable hello and send-to-party scripts
 tests/                       self-contained test runner and cases
-docs/                        protocol, login/session and party notes
+docs/                        protocol, login/session, party and realtime notes
 ```
 
 The Lua modules are nested under `hagolua/` rather than `lua/`, so the
@@ -212,11 +242,13 @@ sits next to the code that loads it.
 
 ## Status
 
-Works for login (Google, guest), for arbitrary RPCs, and for party
-resolve/enter/send. The message specs cover the messages the client itself
-decodes; callers can define more with `hagolua.proto.define` without touching
-this repository. Server-side pushes (websocket/`ikxd_cproxy`) are not
-implemented, so a reply only arrives if you asked for it.
+Works for login (Google, guest), for arbitrary RPCs, for party
+resolve/enter/send, and for the realtime channel (frames, join/leave,
+heartbeat). The message specs cover the messages the client itself decodes;
+callers can define more with `hagolua.proto.define` without touching this
+repository. Realtime is the one part that depends on the network letting the
+WebSocket upgrade through: when it does not, dispatch calls keep working and
+replies still arrive for whatever you asked for.
 
 ## License
 

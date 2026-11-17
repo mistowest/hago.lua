@@ -32,5 +32,7 @@ M.json_encode = native.json_encode
 M.json_decode = native.json_decode
 M.now_ms = native.now_ms
 M.uuid4 = native.uuid4
+M.ws_open = native.ws_open
+M.gunzip = native.gunzip
 
 return M

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Realtime channel (`hagolua/realtime.lua`, `hago.realtime`): the
+  `ikxd_cproxy` WebSocket, `ikxd.cproxy.CProxy` framing (header, uri, body at
+  field number = uri), gzip expansion, join/leave/heartbeat bodies, sequence
+  numbering, and the two read loops (`run`, `frames`) with the heartbeat clock
+  driven by `HeartbeatRes.next`.
+- Rust core: `ws_open` (tungstenite) returning a socket userdata with
+  `send` / `recv` / `close` / `url` / `alive`, and `gunzip`.
+- `hago.realtime` exported; `connect` accepts an injected socket so the module
+  is testable offline.
+- Docs: `docs/realtime.md`; README gains a realtime section and the status no
+  longer says pushes are unimplemented.
+- Tests: 15 realtime cases (139 total).
+
 ## 0.1.0
 
 First release.

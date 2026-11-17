@@ -9,8 +9,9 @@
 -- ```
 --
 -- The public surface is deliberately small: a session (identity + token), a
--- client (transport + namespaces over every discovered RPC), and the login /
--- OAuth helpers that produce sessions in the first place.
+-- client (transport + namespaces over every discovered RPC), the login / OAuth
+-- helpers that produce sessions in the first place, and the realtime channel
+-- (`hago.realtime`) for the protobuf WebSocket the app keeps open.
 
 local config = require("hagolua.config")
 local core = require("hagolua.core")
@@ -22,6 +23,7 @@ local party = require("hagolua.party")
 local protocol = require("hagolua.protocol")
 local rest = require("hagolua.rest")
 local util = require("hagolua.util")
+local realtime = require("hagolua.realtime")
 local client = require("hagolua.client")
 
 local M = {}
@@ -37,6 +39,7 @@ M.party = party
 M.util = util
 M.login = login
 M.oauth = oauth
+M.realtime = realtime
 M.endpoints = require("hagolua.endpoints")
 
 --- New device identity (random device id). Pass fields to pin any of them.
