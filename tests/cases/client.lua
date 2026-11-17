@@ -92,6 +92,18 @@ return {
     t.equal(replies[3]:ok(), true)
   end,
 
+  ["batch accepts routing tuples"] = function(t)
+    local client = stubbed({ true, true })
+    local replies = client:batch({
+      { service = "net.ihago.base.api.entry", method = "Get", body = "\8\1" },
+      { service = "net.ihago.base.api.entry", method = "Entry.Get", body = "\8\1" },
+    })
+    t.equal(#replies, 2)
+    t.equal(replies[1]:ok(), true)
+    t.equal(replies[1].route, "base.api.entry.get")
+    t.equal(replies[2].route, "base.api.entry.get")
+  end,
+
   ["batch rejects a spec without a key"] = function(t)
     local client = stubbed({ true })
     t.fail(function()

@@ -126,21 +126,55 @@ end
 
 --- Run several calls and return one `Response` per spec.
 ---
---- A spec is `{ key = "base.api.entry.get", body = "\8\1" }` or
---- `{ route = "base.api.entry/get", body = … }`. Nothing raises per call:
---- a failed spec yields a Response whose `:error()` says why, so one bad call
+--- A spec is `{ key = "base.api.entry.get", body = "\8\1" }`,
+--- `{ route = "base.api.entry/get", body = … }`, or the routing tuple
+--- `{ service = "net.ihago.base.api.entry", method = "Get", body = … }` — the
+--- last form is looked up in the route table. Nothing raises per call: a
+--- failed spec yields a Response whose `:error()` says why, so one bad call
 --- does not drop the rest. Calls run one after another — LuaJIT has a single
 --- thread per client, so this is not the parallel batch a threaded client can
 --- offer.
+local function key_for(spec, index)
+  if spec.key then
+    return spec.key
+  end
+  if spec.service and spec.method then
+    for key, entry in pairs(endpoints) do
+      if entry.service == spec.service and entry.method == spec.method
+          and (spec.module == nil or entry.module == spec.module) then
+        return key
+      end
+    end
+    -- The method may arrive as "Module.Method" instead of the bare name.
+    local module, bare = spec.method:match("^([^.]+)%.(.+)$")
+    if module then
+      for key, entry in pairs(endpoints) do
+        if entry.service == spec.service and entry.method == bare
+            and entry.module == module then
+          return key
+        end
+      end
+    end
+  end
+  if spec.route then
+    local as_key = spec.route:gsub("/", ".", 1)
+    if endpoints[as_key] then
+      return as_key
+    end
+    local service, method = spec.route:match("^([^/]+)/(.+)$")
+    if service then
+      return key_for({ service = service, method = method }, index)
+    end
+  end
+  error(string.format("batch entry %d has no key/route/service", index), 3)
+end
+
 function Client:batch(specs)
   local out = {}
   for index, spec in ipairs(specs) do
-    local key = spec.key
-    if not key and spec.route then
-      key = spec.route:gsub("/", ".", 1)
-    end
-    if not key then
-      error(string.format("batch entry %d has no key/route", index), 2)
+    local key = key_for(spec, index)
+    if not endpoints[key] then
+      error(string.format("batch entry %d: unknown endpoint %q", index, key), 2)
     end
     out[index] = self:try_call(key, spec.body)
   end

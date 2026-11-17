@@ -61,7 +61,6 @@ function M.rooms(cinfos)
   end
   return out
 end
-
 --- A channel message (`biz.IMMsgItem`) as a message.
 function M.message(item)
   if not item or next(item) == nil then
@@ -127,6 +126,17 @@ function M.user(payload)
     signature = to_str(payload.signature or payload.sign),
     raw = payload,
   }
+end
+
+function M.users(payloads)
+  local out = {}
+  for _, payload in ipairs(payloads or {}) do
+    local user = M.user(payload)
+    if user then
+      out[#out + 1] = user
+    end
+  end
+  return out
 end
 
 return M

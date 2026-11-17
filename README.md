@@ -116,9 +116,10 @@ end
 ```
 
 `batch` runs the specs in order and returns one `Response` per entry; a failed
-call is a Response with `:error()` set, not a raised error. LuaJIT has one
-thread per client, so this is sequencing, not the parallel batch a threaded
-client can offer.
+call is a Response with `:error()` set, not a raised error. A spec may name the
+route by `key`, by `route`, or by the `service`/`method` tuple (looked up in
+`hagolua/endpoints.lua`). LuaJIT has one thread per client, so this is
+sequencing, not the parallel batch a threaded client can offer.
 
 The route table is readable without touching the network:
 

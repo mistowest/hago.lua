@@ -151,4 +151,12 @@ return {
     t.equal(user.gender, 1)
     t.equal(model.user(nil), nil)
   end,
+
+  ["user lists skip empty entries"] = function(t)
+    local users = model.users({ { id = "1", name = "a" }, false, { id = "2" } })
+    t.equal(#users, 2)
+    t.equal(users[1].nickname, "a")
+    t.equal(users[2].uid, "2")
+    t.equal(#model.users(nil), 0)
+  end,
 }

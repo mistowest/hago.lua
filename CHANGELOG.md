@@ -23,7 +23,7 @@
 - Client: `client:batch(specs)` (sequential, one Response per spec, failures
   carried in `:error()`), plus `hago.namespaces()` / `hago.endpoint(key)` route
   discovery without touching the network.
-- Tests: 23 new cases (147 total).
+- Tests: 25 new cases (149 total).
 
 ## 0.1.0
 
