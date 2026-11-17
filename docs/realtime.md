@@ -88,9 +88,9 @@ Frames that arrive gzipped (magic `\31\139`) are expanded before decoding.
 ## What the server sends
 
 - **`ProbeNotify` (18)** immediately after the socket opens, with a timestamp
-  in **nanoseconds**. It is informational: the connection stayed healthy for
-  minutes without an answer, and uri 19 is rejected, so there is nothing to
-  reply with.
+  in **nanoseconds**. It is informational: the connection stayed healthy (and
+  went on answering heartbeats) without an answer, and uri 19 is rejected, so
+  there is nothing to reply with.
 - **`HeartbeatRes` (17)** roughly one `next` interval (15 s) after each
   `HeartbeatReq`, with `next = 15`.
 - **`Ack` (0)** for a frame the server could not route: empty body,
