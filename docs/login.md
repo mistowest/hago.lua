@@ -87,8 +87,19 @@ still valid, so only `/v4/api/thirdparty/login` has to be repeated.
 | `20453` | the third party's token/open_key was not accepted |
 | `20405` | `open_id` was sent on a token login |
 | `20454` | rate limited |
-| `30000` | guest login needs a challenge this client does not solve |
+| `30000` | guest login refused: this build wants a challenge |
 | `10002` | malformed parameters |
+
+## Guest login
+
+`/v4/api/guest/login` needs no identity: the device id plus the timestamp
+signature are enough, and the server answers with a fresh `guest` account
+(`nick` = `guest`, a stock avatar) and a session. It is the quickest way to
+exercise the client, and the account is disposable.
+
+```sh
+luajit tools/login.lua --guest --write
+```
 
 ## Google tokens without the app
 
