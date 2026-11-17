@@ -91,6 +91,27 @@ function M.messages(items)
   return out
 end
 
+--- A list reply as a paging envelope: the items plus where the page ended.
+---
+--- `key` names the field the items live under; without it the usual spellings
+--- (`items`, `list`, `data`) are tried in that order.
+function M.paging(values, key)
+  values = values or {}
+  local items = key and values[key]
+    or (not key and (values.items or values.list or values.data))
+    or {}
+  if type(items) ~= "table" then
+    items = {}
+  end
+  return {
+    items = items,
+    count = #items,
+    offset = to_int(values.offset),
+    has_more = values.has_more == true or values.hasMore == true or values.has_next == true,
+    raw = values,
+  }
+end
+
 --- A profile-shaped table (`biz.UserInfo` and friends) as a user.
 function M.user(payload)
   if not payload or next(payload) == nil then

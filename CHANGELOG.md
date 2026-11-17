@@ -25,7 +25,8 @@ First release.
 - Parties: ref/link resolution (`GetCinfoByVCID`, `GetCInfo`, link following),
   `Enter` and `SendMsg` in `hagolua/party.lua`, with `tools/send_msg.lua` and
   `examples/send_party.lua`.
-- Typed views over decoded rooms, messages and users (`hagolua/model.lua`).
+- Typed views over decoded rooms, messages, users and paged lists
+  (`hagolua/model.lua`).
 - Helpers for sequence ids, percent decoding, chunking, pacing (token bucket)
   and retry with backoff (`hagolua/util.lua`).
 - `core.get` (redirect-aware) and `core.sleep_ms` for the helpers above.

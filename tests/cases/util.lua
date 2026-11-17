@@ -124,6 +124,25 @@ return {
     t.equal(model.message(nil), nil)
   end,
 
+  ["paging envelopes know where the page ended"] = function(t)
+    local page = model.paging({ items = { { cid = "a" }, { cid = "b" } }, offset = 20, has_more = true })
+    t.equal(page.count, 2)
+    t.equal(page.offset, 20)
+    t.equal(page.has_more, true)
+    t.equal(page.items[1].cid, "a")
+
+    local alias = model.paging({ list = { 1 } })
+    t.equal(alias.count, 1)
+
+    local named = model.paging({ sessions = { 1, 2 }, items = { 9 } }, "sessions")
+    t.equal(named.count, 2)
+
+    local missing = model.paging({ list = { 1 } }, "sessions")
+    t.equal(missing.count, 0)
+
+    t.same(model.paging(nil), { items = {}, count = 0, offset = 0, has_more = false, raw = {} })
+  end,
+
   ["user views accept the profile spellings"] = function(t)
     local user = model.user({ id = "9", name = "someone", head_url = "http://a/b.png", sex = 1 })
     t.equal(user.uid, "9")

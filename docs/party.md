@@ -90,6 +90,7 @@ end
 | `model.room` | `cid`, `name`, `bulletin`, `avatar`, `creator`, `channel_type`, `vcid` | `biz.CInfo` |
 | `model.message` | `id`, `ts`, `role`, `seqid`, `cseq`, `text`, `sections` | `biz.IMMsgItem` |
 | `model.user` | `uid`, `nickname`, `avatar`, `gender`, `level`, `vip_level` | profile-shaped tables |
+| `model.paging` | `items`, `count`, `offset`, `has_more` | list replies |
 
 Every view keeps the original table under `raw`, so nothing is hidden or lost.
 
