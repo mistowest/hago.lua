@@ -49,6 +49,18 @@ return {
     t.equal(calls, 3)
   end,
 
+  ["retry keeps the winner's extra returns"] = function(t)
+    local function winner()
+      return "a", nil, "c"
+    end
+    local count = select("#", util.retry(winner, { base_delay = 0.001 }))
+    local first, second, third = util.retry(winner, { base_delay = 0.001 })
+    t.equal(count, 3)
+    t.equal(first, "a")
+    t.equal(second, nil)
+    t.equal(third, "c")
+  end,
+
   ["retry gives up on a non-retryable error"] = function(t)
     local calls = 0
     t.fail(function()

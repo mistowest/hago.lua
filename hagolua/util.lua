@@ -4,6 +4,16 @@ local core = require("hagolua.core")
 
 local M = {}
 
+-- LuaJIT 2.1 built from source has neither `table.pack` nor `table.unpack`
+-- unless it was compiled with `LUAJIT_ENABLE_LUA52COMPAT`; a distro package
+-- may have that flag, a Windows build from `msvcbuild.bat` does not. Use the
+-- 5.1 names, which every LuaJIT has.
+local unpack = table.unpack or unpack
+
+local function pack(...)
+  return { n = select("#", ...), ... }
+end
+
 -- The alphabet the IM layer uses for client-side sequence ids (32 symbols, so
 -- a random byte maps onto it without bias).
 local ALPHABET = "0123456789abcdefghijklmnopqrstuv"
@@ -75,9 +85,9 @@ function M.retry(fn, opts)
 
   local last
   for attempt = 1, attempts do
-    local results = table.pack(pcall(fn))
+    local results = pack(pcall(fn))
     if results[1] then
-      return table.unpack(results, 2, results.n)
+      return unpack(results, 2, results.n)
     end
     last = results[2]
     if attempt == attempts or not retry_if(last) then
