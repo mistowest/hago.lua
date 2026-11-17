@@ -17,6 +17,7 @@ local config = require("hagolua.config")
 local core = require("hagolua.core")
 local crypto = require("hagolua.crypto")
 local login = require("hagolua.login")
+local level_rewards = require("hagolua.level_rewards")
 local oauth = require("hagolua.oauth")
 local model = require("hagolua.model")
 local party = require("hagolua.party")
@@ -39,6 +40,7 @@ M.party = party
 M.util = util
 M.login = login
 M.oauth = oauth
+M.level_rewards = level_rewards
 M.realtime = realtime
 M.endpoints = require("hagolua.endpoints")
 

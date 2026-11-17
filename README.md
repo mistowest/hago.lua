@@ -232,6 +232,34 @@ luajit tools/send_msg.lua --to <ref|link|cid> --text "hello"
 See [docs/party.md](docs/party.md) for the reference formats, the typed views
 and the pacing helpers.
 
+## Level rewards
+
+The level centre pays EXP for simple tasks — enter a room, stay a while, send a
+message, follow someone, create your first room. The page is a web app, so it
+uses the JSON gateway with the WebView cookies (`uaasCookie` and `hagouid`)
+instead of the protobuf dispatch:
+
+```lua
+local tasks = hago.level_rewards.new(session)
+local status = tasks:status()
+print(#hago.level_rewards.ready(status), "ready")
+
+local results = tasks:claim_ready(status)   -- one call per ready task
+```
+
+```sh
+luajit tools/level_rewards.lua               # what is ready (read-only)
+luajit tools/level_rewards.lua --claim       # collect everything
+luajit tools/level_rewards.lua --claim --limit 3 --json
+```
+
+Claims run one at a time with a pause, and a failed task is recorded without
+dropping the rest. The per-level rewards and the badge preview on the same page
+are granted when the level goes up — there is no claim call for them. The draw
+tab spends tickets and is deliberately left out. Read
+[docs/level-rewards.md](docs/level-rewards.md) for the bodies and the live
+evidence.
+
 ## Realtime
 
 Party chat also arrives on a WebSocket that stays open, `/ikxd_cproxy`, in
@@ -308,9 +336,10 @@ tools/login.lua              login CLI
 tools/session.lua            show/check the saved session
 tools/realtime.lua           watch the realtime channel of a party
 tools/send_msg.lua           party message CLI
+tools/level_rewards.lua      level task list/claim CLI
 examples/                    runnable hello, send-to-party and realtime scripts
 tests/                       self-contained test runner and cases
-docs/                        core, protocol, login/session, party and realtime notes
+docs/                        core, protocol, login/session, party, level rewards and realtime notes
 ```
 
 The Lua modules are nested under `hagolua/` rather than `lua/`, so the

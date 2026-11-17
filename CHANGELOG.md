@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Level rewards (`hagolua/level_rewards.lua`, `hago.level_rewards`): the level
+  centre's web page uses a JSON gateway with the WebView cookies (`uaasCookie`
+  and `hagouid`), not the protobuf dispatch. `CTaskAPP.GetStatus` lists the
+  tasks and `CTaskAPP.Receive` collects one; `claim_ready` walks the ready ones
+  with a pause and records a failure without dropping the rest. The per-level
+  rewards and badge are granted automatically, and the draw tab spends tickets,
+  so neither is part of this module. `tools/level_rewards.lua` lists by default
+  and collects with `--claim`. Verified live: 12 tasks, 9 ready, `Receive`
+  flipped a task to `status = 3`; one task stayed ready with an empty
+  `suc_list`, which the client reports as already collected. Seven offline cases
+  (157 total) and `docs/level-rewards.md`.
 - Windows: `build.ps1` produces `hagolua/_lib/hago_core.dll` without needing
   LuaJIT headers or an import library (mlua links the Lua API through
   raw-dylib); `hagolua/core.lua` now looks for both the `.so` and the `.dll`
