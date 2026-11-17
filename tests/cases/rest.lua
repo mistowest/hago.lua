@@ -106,6 +106,22 @@ return {
     local response = rest.try(payload("not a protobuf"), ROUTE)
     t.ok(response ~= nil)
     t.equal(response:ok(), false)
+    t.equal(response:error(), nil)
+  end,
+
+  ["try() never raises on transport failures"] = function(t)
+    local response = rest.try({ ok = false, code = "transport", message = "no route" }, ROUTE)
+    t.equal(response:ok(), false)
+    t.equal(response:code(), -1)
+    t.equal(response:message(), "no route")
+    t.equal(response:error().kind, "transport")
+  end,
+
+  ["try() keeps the HTTP status"] = function(t)
+    local response = rest.try({ ok = false, code = "http", status = 503, message = "HTTP 503" }, ROUTE)
+    t.equal(response.status, 503)
+    t.equal(response:error().kind, "http")
+    t.equal(response:error().status, 503)
   end,
 
   ["device headers are always present"] = function(t)

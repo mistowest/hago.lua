@@ -16,10 +16,16 @@ local function int(value, default)
 end
 
 function Response:code()
+  if self.failure then
+    return -1
+  end
   return int(self.result.errcode)
 end
 
 function Response:message()
+  if self.failure then
+    return self.failure.message
+  end
   return tostring(self.result.errmsg or "")
 end
 
@@ -28,7 +34,13 @@ function Response:magic()
 end
 
 function Response:ok()
-  return self:code() == 0 and self:magic() == protocol.MAGIC
+  return not self.failure and self:code() == 0 and self:magic() == protocol.MAGIC
+end
+
+--- Why the request failed for reasons other than the server's answer.
+--- `nil` when the transport and the HTTP layer were fine.
+function Response:error()
+  return self.failure
 end
 
 --- Decode the reply body against a message spec from `hagolua.protocol`.
@@ -91,11 +103,10 @@ function M.parse(payload, route)
   return response
 end
 
---- Like `parse` but returns business errors instead of raising them.
+--- Never raises: transport/HTTP failures come back as `response:error()`,
+--- and a body that is not a y-micro reply leaves `result` empty. Business
+--- errors are visible through `code()` and `message()`.
 function M.try(payload, route)
-  if not payload.ok then
-    return M.parse(payload, route)
-  end
   local body = payload.body or ""
   local response = setmetatable({
     status = int(payload.status, 200),
@@ -105,6 +116,16 @@ function M.try(payload, route)
     elapsed_ms = int(payload.elapsed_ms),
     route = route,
   }, Response)
+
+  if not payload.ok then
+    response.failure = {
+      kind = payload.code or "api",
+      message = payload.message or "",
+      status = payload.status,
+    }
+    return response
+  end
+
   if #body > 0 then
     local ok, result = pcall(protocol.result_of, body)
     if ok and result then

@@ -85,7 +85,8 @@ snake case. `client.base.api.entry.get` resolves the same entry, and
 
 ## Errors the transport can produce
 
-`Response` raises (or returns, with `:try`) a table with `kind`:
+`:response` raises a table with `kind`; `:try` never raises and reports the
+same facts through `:error()` (plus `:code()` / `:message()`):
 
 | `kind` | Meaning |
 | --- | --- |

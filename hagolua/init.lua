@@ -3,7 +3,7 @@
 -- ```lua
 -- local hago = require("hagolua")
 --
--- local session = hago.session.load(".session.json")
+-- local session = hago.load_session(".session.json")
 -- local client = hago.client(session)
 -- print(client:call("base.api.entry.get", "\8\1"))
 -- ```

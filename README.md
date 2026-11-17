@@ -44,7 +44,7 @@ way.
 ## Build
 
 ```sh
-git clone <this repository> hago.lua
+git clone <repository-url> hago.lua
 cd hago.lua
 ./build.sh
 ```
@@ -66,12 +66,14 @@ local reply = client.base.api.entry.get:response("\8\1")
 print(reply:ok(), reply:code())                      -- true  0
 ```
 
-Three ways to fire a call, from raw to strict:
+Three ways to fire a call, from raw to strict. `:try` is the safe one: it
+returns a `Response` whose `:ok()`, `:code()`, `:message()` and `:error()`
+describe whatever happened, and it never throws.
 
 ```lua
-local payload  = client.base.api.entry.get:raw("\8\1")   -- status/body/elapsed_ms, never raises
-local reply    = client.base.api.entry.get:try("\8\1")   -- Response, business errors included
-local reply    = client.base.api.entry.get:response("\8\1") -- Response, raises on any failure
+local payload = client.base.api.entry.get:raw("\8\1")      -- status/body/elapsed_ms, never raises
+local reply   = client.base.api.entry.get:try("\8\1")      -- Response, never raises
+local reply   = client.base.api.entry.get:response("\8\1")  -- Response, raises on any failure
 ```
 
 Or by dotted key, which is handy when the route comes from a config file:
