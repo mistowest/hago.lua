@@ -6,7 +6,6 @@
 //! crosses the boundary is the open WebSocket; everything else takes and
 //! returns plain Lua values.
 
-use std::fs::File;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -287,11 +286,8 @@ fn rand_bytes(lua: &Lua, count: usize) -> LuaResult<LuaString> {
         return Err(lua_err("rand_bytes: count must be 1..=1024"));
     }
     let mut buffer = vec![0u8; count];
-    let mut source =
-        File::open("/dev/urandom").map_err(|err| lua_err(format!("/dev/urandom: {err}")))?;
-    source
-        .read_exact(&mut buffer)
-        .map_err(|err| lua_err(format!("/dev/urandom: {err}")))?;
+    getrandom::getrandom(&mut buffer)
+        .map_err(|err| lua_err(format!("rand_bytes: {err}")))?;
     lua.create_string(&buffer)
 }
 

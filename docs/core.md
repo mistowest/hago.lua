@@ -27,7 +27,7 @@ raises a Lua error with a readable message.
 | `des3_decrypt(key, iv, data)` | bytes |
 | `md5_hex(data)` / `sha256_hex(data)` | lowercase hex |
 | `sha256_raw(data)` | 32 bytes |
-| `rand_bytes(n)` | `n` bytes from `/dev/urandom` (1..1024) |
+| `rand_bytes(n)` | `n` bytes from the OS random source (1..1024) |
 | `b64_encode(data)` / `b64_decode(text)` | text / bytes |
 | `json_encode(value)` / `json_decode(text)` | text / Lua value |
 | `now_ms()` | milliseconds since the epoch |

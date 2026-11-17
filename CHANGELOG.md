@@ -9,7 +9,9 @@
   toolchains. `hagolua/platform.lua` holds the only OS-dependent code: the
   browser opener (Windows, macOS, Linux) and the `0600` restriction, skipped
   where the platform has no POSIX mode. The offline suite stopped depending on
-  `stat`/`ls`, and CI builds and tests on `windows-latest`.
+  `stat`/`ls`, CI builds and tests on `windows-latest`, and `rand_bytes` uses
+  the OS random source through `getrandom` instead of opening `/dev/urandom`
+  (which does not exist there).
 - Realtime channel (`hagolua/realtime.lua`, `hago.realtime`): the
   `ikxd_cproxy` WebSocket, `ikxd.cproxy.CProxy` framing (header, uri, body at
   field number = uri), gzip expansion, join/leave/heartbeat bodies, sequence
