@@ -95,6 +95,21 @@ return {
     t.equal(err.status, 502)
   end,
 
+  ["error details are exposed"] = function(t)
+    local body = protocol.encode(protocol.RESPONSE, {
+      result = {
+        errcode = 20453,
+        errmsg = "nope",
+        magic = protocol.MAGIC,
+        details = { { type_uri = 1, localize_message = { lang = "pt", message = "sessao" } } },
+      },
+    })
+    local response = rest.try(payload(body), ROUTE)
+    local details = response:details()
+    t.equal(#details, 1)
+    t.equal(details[1].localize_message.message, "sessao")
+  end,
+
   ["try() returns errors instead of raising"] = function(t)
     local response = rest.try(payload(reply_body(20453)), ROUTE)
     t.equal(response:ok(), false)

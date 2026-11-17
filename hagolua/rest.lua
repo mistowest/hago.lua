@@ -37,6 +37,11 @@ function Response:ok()
   return not self.failure and self:code() == 0 and self:magic() == protocol.MAGIC
 end
 
+--- Localized details the server attaches to an error (`common.Detail`).
+function Response:details()
+  return self.result.details or {}
+end
+
 --- Why the request failed for reasons other than the server's answer.
 --- `nil` when the transport and the HTTP layer were fine.
 function Response:error()
