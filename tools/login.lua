@@ -25,28 +25,32 @@ local opts = {
   browser = true,
 }
 
-local function usage()
-  print([[
-usage: luajit tools/login.lua [options]
+local USAGE = {
+  { "--oauth-login", "browser flow, then the Hago session (needs --client-id)" },
+  { "--google-only", "stop after the browser flow (OAuth session only)" },
+  { "--oauth-refresh", "renew the access token from the stored refresh token" },
+  { "--guest", "guest login, no third party" },
+  { "--access-token TOKEN", "log in with a token you already have" },
+  { "--id-token JWT", "use the id_token instead of the access_token" },
+  { "--open-key VALUE", "override the open_key sent to the server" },
+  { "--client-id ID", "OAuth client id (desktop app type)" },
+  { "--client-secret SECRET", "OAuth client secret, if the client has one" },
+  { "--port N", "loopback port for the browser redirect (default 8080)" },
+  { "--timeout N", "seconds to wait for the redirect (default 300)" },
+  { "--session FILE", "session file to read/write (default .session.json)" },
+  { "--store FILE", "OAuth store file (default .google-oauth.json)" },
+  { "--env NAME", "prod (default) or test" },
+  { "--new-device", "ignore the device in the existing session" },
+  { "--no-browser", "print the URL instead of opening a browser" },
+  { "--write", "save the resulting session" },
+  { "--json", "print the result as JSON" },
+}
 
-  --oauth-login           full browser flow (needs --client-id)
-  --oauth-refresh         renew the access token from the stored refresh token
-  --guest                 guest login, no third party
-  --access-token TOKEN    log in with a token you already have
-  --id-token JWT          use the id_token instead of the access_token
-  --open-key VALUE        override the open_key sent to the server
-  --client-id ID          OAuth client id (desktop app type)
-  --client-secret SECRET  OAuth client secret, if the client has one
-  --port N               loopback port for the browser redirect (default 8080)
-  --timeout N            seconds to wait for the redirect (default 300)
-  --session FILE         session file to read/write (default .session.json)
-  --store FILE           OAuth store file (default .google-oauth.json)
-  --env NAME             prod (default) or test
-  --new-device           ignore the device in the existing session
-  --no-browser           print the URL instead of opening a browser
-  --write                save the resulting session
-  --json                 print the reply as JSON
-]])
+local function usage()
+  io.write("usage: luajit tools/login.lua [options]\n\n")
+  for _, row in ipairs(USAGE) do
+    io.write(string.format("  %-22s %s\n", row[1], row[2]))
+  end
 end
 
 local index = 1
@@ -64,6 +68,9 @@ while index <= #arg do
 
   if name == "--oauth-login" then
     opts.oauth_login = true
+    index = index + 1
+  elseif name == "--google-only" then
+    opts.google_only = true
     index = index + 1
   elseif name == "--oauth-refresh" then
     opts.oauth_refresh = true
@@ -164,7 +171,29 @@ if opts.oauth_login then
   store.client_secret = opts.client_secret or store.client_secret or ""
   store.tokens = tokens
   hago.oauth.save_store(opts.store, store)
-  io.stderr:write("tokens stored in ", opts.store, "\n")
+  io.stderr:write(string.format("oauth session saved to %s (refresh token: %s)\n",
+    opts.store, tokens.refresh_token ~= "" and "yes" or "no"))
+
+  if opts.google_only then
+    -- step 1 only: no Hago session yet
+    local payload = {
+      store = opts.store,
+      email = tokens.email,
+      user_id = tokens.user_id,
+      expires_at = tokens.expires_at,
+      refresh_token = tokens.refresh_token ~= "",
+    }
+    if opts.json then
+      print(hago.core.json_encode(payload))
+    else
+      print(string.format("store      %s", opts.store))
+      print(string.format("email      %s", tokens.email ~= "" and tokens.email or "-"))
+      print(string.format("expires_at %d", tokens.expires_at))
+      print(string.format("refresh    %s", payload.refresh_token and "stored" or "missing"))
+    end
+    os.exit(0)
+  end
+
   local result = hago.login.thirdparty_login({
     platform = hago.login.PLATFORM_GOOGLE,
     access_token = tokens.access_token,
@@ -184,9 +213,7 @@ elseif opts.oauth_refresh then
   end
   local tokens, refreshed = hago.oauth.ensure_tokens(store)
   hago.oauth.save_store(opts.store, store)
-  if refreshed then
-    io.stderr:write("access token refreshed\n")
-  end
+  io.stderr:write(refreshed and "access token refreshed\n" or "access token still valid\n")
   local result = hago.login.thirdparty_login({
     platform = hago.login.PLATFORM_GOOGLE,
     access_token = tokens.access_token,

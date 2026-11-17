@@ -1,5 +1,9 @@
 # Login
 
+> For the two credentials a Google login produces, and when each one has to be
+> renewed, read [session.md](session.md) first. This page is the server side of
+> the exchange.
+
 Hago has no password login. A session is created by handing the server a
 third-party identity token; the reply carries everything needed to sign every
 following request.
