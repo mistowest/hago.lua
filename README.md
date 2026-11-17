@@ -73,6 +73,8 @@ local reply = client.base.api.entry.get:response("\8\1")
 print(reply:ok(), reply:code())                      -- true  0
 ```
 
+From the shell, the same check is `luajit tools/session.lua --check`.
+
 Three ways to fire a call, from raw to strict. `:try` is the safe one: it
 returns a `Response` whose `:ok()`, `:code()`, `:message()` and `:error()`
 describe whatever happened, and it never throws.
@@ -197,6 +199,7 @@ hagolua/_lib/                build output (gitignored)
 hagolua/endpoints.lua        generated route table
 tools/gen_endpoints.lua      route-table generator
 tools/login.lua              login CLI
+tools/session.lua            show/check the saved session
 tools/send_msg.lua           party message CLI
 examples/                    runnable hello and send-to-party scripts
 tests/                       self-contained test runner and cases

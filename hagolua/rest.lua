@@ -108,6 +108,23 @@ function M.parse(payload, route)
   return response
 end
 
+--- Failures worth trying again: the request did not complete, or the server
+--- was busy. Deliberately *not* applied automatically — a retried `SendMsg`
+--- posts the message twice.
+function M.transient(err)
+  if type(err) ~= "table" then
+    return false
+  end
+  if err.kind == "transport" then
+    return true
+  end
+  if err.kind ~= "http" then
+    return false
+  end
+  local status = tonumber(err.status) or 0
+  return status == 408 or status == 429 or status >= 500
+end
+
 --- Never raises: transport/HTTP failures come back as `response:error()`,
 --- and a body that is not a y-micro reply leaves `result` empty. Business
 --- errors are visible through `code()` and `message()`.

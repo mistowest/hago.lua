@@ -13,7 +13,21 @@ local client = hago.client(session)
 
 print(string.format("uid %s  host %s", client:uid(), client.transport.host))
 
-local reply = client.base.api.entry.get:try("\8\1")
+-- The dispatch host answers 408/5xx now and then; this call is a read, so a
+-- retry is harmless.
+local ran, reply = pcall(hago.util.retry, function()
+  return client.base.api.entry.get:response("\8\1")
+end, {
+  attempts = 4,
+  base_delay = 0.5,
+  retry_if = hago.rest.transient,
+})
+
+if not ran then
+  print(string.format("failed: %s", tostring(reply.message or reply)))
+  os.exit(1)
+end
+
 if not reply:ok() then
   print(string.format("failed: code=%s message=%s", tostring(reply:code()), reply:message()))
   os.exit(1)

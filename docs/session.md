@@ -123,11 +123,13 @@ That is the first run. After it, stage 2 alone is enough.
 A quick way to ask whether a session still works:
 
 ```sh
-luajit -e 'package.path="./?.lua;./?/init.lua;"..package.path
-local hago = require("hagolua")
-local reply = hago.client(hago.load_session(".session.json")).base.api.entry.get:try("\8\1")
-print(reply:ok(), reply:code(), reply:message())'
+luajit tools/session.lua            # what the file says
+luajit tools/session.lua --check    # one live call
 ```
+
+The dispatch host answers `408`/`5xx` now and then, so `--check` retries
+transient failures (`rest.transient` knows which ones) before giving up. It is
+deliberately limited to reads: retrying `SendMsg` would post the message twice.
 
 ## Where they live
 

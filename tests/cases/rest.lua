@@ -95,6 +95,16 @@ return {
     t.equal(err.status, 502)
   end,
 
+  ["transient failures are recognised"] = function(t)
+    t.equal(rest.transient({ kind = "transport", message = "reset" }), true)
+    t.equal(rest.transient({ kind = "http", status = 408 }), true)
+    t.equal(rest.transient({ kind = "http", status = 429 }), true)
+    t.equal(rest.transient({ kind = "http", status = 503 }), true)
+    t.equal(rest.transient({ kind = "http", status = 401 }), false)
+    t.equal(rest.transient({ kind = "api", code = 20453 }), false)
+    t.equal(rest.transient("boom"), false)
+  end,
+
   ["error details are exposed"] = function(t)
     local body = protocol.encode(protocol.RESPONSE, {
       result = {

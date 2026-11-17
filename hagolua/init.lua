@@ -20,6 +20,7 @@ local oauth = require("hagolua.oauth")
 local model = require("hagolua.model")
 local party = require("hagolua.party")
 local protocol = require("hagolua.protocol")
+local rest = require("hagolua.rest")
 local util = require("hagolua.util")
 local client = require("hagolua.client")
 
@@ -30,6 +31,7 @@ M.core = core
 M.config = config
 M.crypto = crypto
 M.protocol = protocol
+M.rest = rest
 M.model = model
 M.party = party
 M.util = util
