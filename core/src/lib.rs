@@ -146,10 +146,20 @@ fn post(
     let response = request
         .send()
         .map_err(|err| lua_err(format!("{url}: {err}")))?;
+    collect(_lua, response, started)
+}
+
+/// Turn a finished request into `{status, body, headers, elapsed_ms, final_url}`.
+fn collect(
+    lua: &Lua,
+    response: reqwest::blocking::Response,
+    started: Instant,
+) -> LuaResult<LuaTable> {
     let status = response.status().as_u16();
+    let final_url = response.url().to_string();
     let elapsed_ms = started.elapsed().as_millis() as i64;
 
-    let header_table = _lua.create_table()?;
+    let header_table = lua.create_table()?;
     for (name, value) in response.headers() {
         header_table.set(name.as_str(), value.to_str().unwrap_or("").to_string())?;
     }
@@ -158,14 +168,47 @@ fn post(
     let mut reader = response;
     reader
         .read_to_end(&mut raw)
-        .map_err(|err| lua_err(format!("{url}: {err}")))?;
+        .map_err(|err| lua_err(format!("{final_url}: {err}")))?;
 
-    let out = _lua.create_table()?;
+    let out = lua.create_table()?;
     out.set("status", status)?;
-    out.set("body", _lua.create_string(&raw)?)?;
+    out.set("body", lua.create_string(&raw)?)?;
     out.set("headers", header_table)?;
     out.set("elapsed_ms", elapsed_ms)?;
+    out.set("final_url", final_url)?;
     Ok(out)
+}
+
+/// `get(url, headers, timeout_ms)` -> `{status, body, headers, elapsed_ms, final_url}`
+///
+/// Redirects are followed (the default policy, up to 10), and `final_url` is
+/// where the chain ended: that is how an invite link turns into a channel id.
+fn get(
+    lua: &Lua,
+    (url, headers, timeout_ms): (String, Option<LuaTable>, Option<u64>),
+) -> LuaResult<LuaTable> {
+    let started = Instant::now();
+    let mut request = client()
+        .get(&url)
+        .timeout(Duration::from_millis(timeout_ms.unwrap_or(10_000)));
+
+    if let Some(table) = headers {
+        for pair in table.pairs::<String, String>() {
+            let (name, value) = pair?;
+            request = request.header(name, value);
+        }
+    }
+
+    let response = request
+        .send()
+        .map_err(|err| lua_err(format!("{url}: {err}")))?;
+    collect(lua, response, started)
+}
+
+/// `sleep_ms(ms)`: pacing for retries and rate limits.
+fn sleep_ms(_lua: &Lua, ms: u64) -> LuaResult<()> {
+    std::thread::sleep(Duration::from_millis(ms.min(60_000)));
+    Ok(())
 }
 
 // -- crypto ----------------------------------------------------------------
@@ -382,6 +425,8 @@ fn hago_core(lua: &Lua) -> LuaResult<LuaTable> {
     let exports = lua.create_table()?;
 
     exports.set("post", lua.create_function(post)?)?;
+    exports.set("get", lua.create_function(get)?)?;
+    exports.set("sleep_ms", lua.create_function(sleep_ms)?)?;
     exports.set(
         "serve_redirect",
         lua.create_function(serve_redirect)?,

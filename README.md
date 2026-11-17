@@ -6,8 +6,12 @@ in Rust and loaded through [mlua](https://docs.rs/mlua).
 The whole protocol is HTTP: one POST to a dispatch path, the service and method
 in headers, a protobuf body, a protobuf reply that always carries a
 `common.Result`. Logging in is a JSON form POST to a second host, with two
-signatures derived from the device id. This project reimplements both sides, so
-a script can log in, walk the route table and call any RPC the app calls.
+signatures derived from the device id.
+
+This is the whole client surface, not a login sample: the wire codec, the full
+route table, the transport, replies and typed errors, sessions, the Google flow,
+party (channel) messaging, model views and pacing. Anything the app calls over
+y-micro can be called from here.
 
 > Unofficial and unsupported. Not affiliated with Hago. Automated use may break
 > the terms of service and get accounts limited or banned — use it on an account
@@ -26,6 +30,9 @@ a script can log in, walk the route table and call any RPC the app calls.
 | Client | `hagolua/client.lua` | namespaced access: `client.base.api.entry.get` |
 | Login | `hagolua/login.lua`, `hagolua/oauth.lua` | third-party/guest login, Google loopback + PKCE |
 | Session | `hagolua/config.lua` | device identity, hosts, 0600 session files |
+| Parties | `hagolua/party.lua` | ref/link resolution, `Enter`, `SendMsg` |
+| Views | `hagolua/model.lua` | stable names over decoded rooms, messages, users |
+| Helpers | `hagolua/util.lua` | sequence ids, pacing, retry, percent decoding |
 
 Only the native core needs to know about TLS and ciphers; everything else is
 plain Lua and easy to read or change.
@@ -104,24 +111,57 @@ The simplest path is to bring a Google token you already have:
 luajit tools/login.lua --access-token "$ACCESS_TOKEN" --write
 ```
 
-For a browser flow with an OAuth client you own (type *Desktop app*):
+For a browser flow with an OAuth client you own (type *Desktop app*), login
+happens in two stages:
+
+```sh
+# 1. the Google session: consent once, tokens kept for later
+luajit tools/login.lua --oauth-login --client-id "$CLIENT_ID" --google-only
+
+# 2. the Hago session: no browser, reuses (and refreshes) the Google tokens
+luajit tools/login.lua --oauth-refresh --write
+```
+
+`--oauth-login` without `--google-only` does both in one go, which is what the
+first run usually wants:
 
 ```sh
 luajit tools/login.lua --oauth-login --client-id "$CLIENT_ID" --write
-luajit tools/login.lua --oauth-refresh --write      # later, no browser
 ```
 
+Two files, two lifetimes: `.google-oauth.json` holds the OAuth tokens (0600),
+`.session.json` holds the Hago token and the device identity it is bound to
+(0600). Both are in `.gitignore`. When dispatch starts answering `20453`, run
+stage 2 again; a browser is only needed when the Google refresh token is gone.
+
 `tools/login.lua --help` lists the rest (guest login, `--env test`, `--json`,
-`--new-device`). The session lands in `.session.json` with mode `0600`; the
-OAuth refresh token in `.google-oauth.json`, also `0600`. Both are in
-`.gitignore`.
+`--new-device`, `--store`/`--session` to keep several accounts apart).
 
 Hago resolves the Google token at Google, so any client's `access_token` works.
 The `id_token` is audience-checked against Hago's own client id and is rejected
 with `20453` when it comes from another client — pass `--access-token`.
 
-See [docs/login.md](docs/login.md) for the signatures and the error codes, and
+Read [docs/session.md](docs/session.md) for the two sessions and their renewal,
+[docs/login.md](docs/login.md) for the signatures and error codes, and
 [docs/protocol.md](docs/protocol.md) for the wire format.
+
+## Parties
+
+A party is a channel reached by an invite ref or link; resolving, entering and
+sending are three calls, wrapped in `hagolua.party`:
+
+```lua
+local header = hago.party.open_party(client, "https://…/d/abc123456") -- resolve + enter
+local room = hago.model.room(header)
+local message = hago.party.send(client, room.cid, "hello")
+```
+
+```sh
+luajit tools/send_msg.lua --to <ref|link|cid> --text "hello"
+```
+
+See [docs/party.md](docs/party.md) for the reference formats, the typed views
+and the pacing helpers.
 
 ## Endpoints
 
@@ -157,8 +197,10 @@ hagolua/_lib/                build output (gitignored)
 hagolua/endpoints.lua        generated route table
 tools/gen_endpoints.lua      route-table generator
 tools/login.lua              login CLI
+tools/send_msg.lua           party message CLI
+examples/                    runnable hello and send-to-party scripts
 tests/                       self-contained test runner and cases
-docs/                        protocol and login notes
+docs/                        protocol, login/session and party notes
 ```
 
 The Lua modules are nested under `hagolua/` rather than `lua/`, so the
@@ -167,10 +209,11 @@ sits next to the code that loads it.
 
 ## Status
 
-Works for login and for arbitrary RPCs. The message specs cover the few
-messages the client itself decodes; callers can define more with
-`hagolua.proto.define` without touching this repository. Server-side pushes
-(websocket/`ikxd_cproxy`) are not implemented.
+Works for login (Google, guest), for arbitrary RPCs, and for party
+resolve/enter/send. The message specs cover the messages the client itself
+decodes; callers can define more with `hagolua.proto.define` without touching
+this repository. Server-side pushes (websocket/`ikxd_cproxy`) are not
+implemented, so a reply only arrives if you asked for it.
 
 ## License
 

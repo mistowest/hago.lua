@@ -17,6 +17,8 @@ M.native = native
 M.version = native.version
 
 M.post = native.post
+M.get = native.get
+M.sleep_ms = native.sleep_ms
 M.serve_redirect = native.serve_redirect
 M.des3_encrypt = native.des3_encrypt
 M.des3_decrypt = native.des3_decrypt

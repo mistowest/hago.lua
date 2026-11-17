@@ -20,7 +20,15 @@ First release.
   and three call styles (`:raw`, `:try`, `:response`).
 - Login: third-party (Google token), guest, device-derived `ts`/`nonce`,
   `s_session` decoding, `c_auth` token construction; Google loopback + PKCE
-  flow with a stored refresh token.
+  flow with a stored refresh token, documented as two stages (Google session,
+  then Hago session) in `docs/session.md`.
+- Parties: ref/link resolution (`GetCinfoByVCID`, `GetCInfo`, link following),
+  `Enter` and `SendMsg` in `hagolua/party.lua`, with `tools/send_msg.lua` and
+  `examples/send_party.lua`.
+- Typed views over decoded rooms, messages and users (`hagolua/model.lua`).
+- Helpers for sequence ids, percent decoding, chunking, pacing (token bucket)
+  and retry with backoff (`hagolua/util.lua`).
+- `core.get` (redirect-aware) and `core.sleep_ms` for the helpers above.
 - CLI (`tools/login.lua`) for all login modes, plus `--write`, `--json`,
   `--env test`.
 - Session files at `0600`, device identity carried with the token.

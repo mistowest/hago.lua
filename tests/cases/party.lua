@@ -1,0 +1,223 @@
+-- Parties: reference parsing and the resolve/enter/send calls (stubbed client).
+
+local hago = require("hagolua")
+local party = hago.party
+local protocol = hago.protocol
+
+local CID = "C_1234_V2_br_5678_br"
+
+--- Reply object with the same `:decode` the real one has.
+local function reply_for(spec, values)
+  local body = protocol.encode(spec, values)
+  return {
+    body = body,
+    decode = function(_, target)
+      return protocol.decode(target, body)
+    end,
+  }
+end
+
+--- Client stub: `route(key):response(body)` goes to `handlers[key]`.
+local function client_with(handlers)
+  local calls = {}
+  local client = {}
+  function client:route(key)
+    return {
+      response = function(_, body)
+        calls[#calls + 1] = { key = key, body = body }
+        local handler = handlers[key]
+        if not handler then
+          error({ kind = "api", code = 1, message = "no handler for " .. key }, 0)
+        end
+        return handler(body)
+      end,
+    }
+  end
+  client.calls = calls
+  return client
+end
+
+local function by_vcid(header)
+  return client_with({
+    ["channel.srv.mgr.get_cinfo_by_vcid"] = function(body)
+      local req = protocol.decode(protocol.GET_CINFO_BY_VCID_REQ, body)
+      if header and req.vcid == "good" then
+        return reply_for(protocol.GET_CINFO_BY_VCID_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+          cinfo = header,
+        })
+      end
+      return reply_for(protocol.GET_CINFO_BY_VCID_RES, {
+        result = { errcode = 0, magic = protocol.MAGIC },
+        cinfo = { cid = "" },
+      })
+    end,
+  })
+end
+
+local function by_cid(header)
+  return client_with({
+    ["channel.srv.mgr.get_c_info"] = function()
+      return reply_for(protocol.CHANNEL_INFO_RES, {
+        result = { errcode = 0, magic = protocol.MAGIC },
+        cinfo = header,
+      })
+    end,
+  })
+end
+
+return {
+  ["canonical ids are recognised"] = function(t)
+    t.equal(party.is_cid(CID), true)
+    t.equal(party.is_cid("C_1_V2"), false)
+    t.equal(party.is_cid("abc123"), false)
+    t.equal(party.is_cid(""), false)
+    t.equal(party.is_cid(nil), false)
+  end,
+
+  ["ids are read out of invite links"] = function(t)
+    t.equal(party.id_from_link("https://example.invalid/d/x?roomId=" .. CID), CID)
+    t.equal(party.id_from_link("https://example.invalid/d/x?roomid=abc"), "abc")
+    t.equal(party.id_from_link("https://example.invalid/d/x?vcid=abc"), "abc")
+    t.equal(party.id_from_link("https://example.invalid/d/x?cid=abc"), "abc")
+    t.equal(party.id_from_link("https://example.invalid/d/x?roomId=abc&from=share"), "abc")
+    t.equal(party.id_from_link("https://example.invalid/d/abc"), nil)
+    t.equal(party.id_from_link("abc"), nil)
+  end,
+
+  ["query values are decoded"] = function(t)
+    t.equal(party.id_from_link("https://example.invalid/?roomId=a%20b"), "a b")
+  end,
+
+  ["references are reduced to something resolvable"] = function(t)
+    t.equal(party.parse_ref(CID), CID)
+    t.equal(party.parse_ref("abc123"), "abc123")
+    t.equal(party.parse_ref(" https://example.invalid/d/x?roomId=" .. CID .. " "), CID)
+    t.equal(party.parse_ref("https://example.invalid/d/abc123"), "abc123")
+    t.equal(party.parse_ref("/d/abc123"), "abc123")
+    t.equal(party.parse_ref("https://example.invalid/d/abc123?from=share"), "abc123")
+  end,
+
+  ["an empty reference fails"] = function(t)
+    t.fail(function()
+      party.parse_ref("   ")
+    end, "empty party reference")
+    t.fail(function()
+      party.resolve(client_with({}), "")
+    end, "empty party reference")
+  end,
+
+  ["a ref resolves through GetCinfoByVCID"] = function(t)
+    local header = { cid = CID, name = "party" }
+    local client = by_vcid(header)
+    t.same(party.resolve(client, "good"), header)
+    t.equal(client.calls[1].key, "channel.srv.mgr.get_cinfo_by_vcid")
+  end,
+
+  ["a cid resolves through GetCInfo"] = function(t)
+    local header = { cid = CID, name = "party" }
+    local client = by_cid(header)
+    t.same(party.resolve(client, CID), header)
+    t.equal(client.calls[1].key, "channel.srv.mgr.get_c_info")
+  end,
+
+  ["an unresolvable ref fails as a party error"] = function(t)
+    local client = by_vcid(nil)
+    local ok, err = pcall(party.resolve, client, "nope")
+    t.equal(ok, false)
+    t.equal(err.kind, "party")
+  end,
+
+  ["GetCInfo is best effort"] = function(t)
+    local client = client_with({}) -- every call fails
+    t.same(party.cinfo(client, CID), { cid = CID })
+  end,
+
+  ["entering sends the cid"] = function(t)
+    local client = client_with({
+      ["channel.srv.mgr.enter"] = function(body)
+        local req = protocol.decode(protocol.CHANNEL_ENTER_REQ, body)
+        return reply_for(protocol.CHANNEL_ENTER_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+          cinfo = { cid = req.cid },
+          onlines = 7,
+        })
+      end,
+    })
+    local decoded = party.enter(client, CID, { rejoin = true })
+    t.equal(decoded.onlines, 7)
+    local req = protocol.decode(protocol.CHANNEL_ENTER_REQ, client.calls[1].body)
+    t.equal(req.cid, CID)
+    t.equal(req.rejoin, true)
+  end,
+
+  ["sending builds a text section"] = function(t)
+    local client = client_with({
+      ["channel.srv.mgr.send_msg"] = function(body)
+        local req = protocol.decode(protocol.CHANNEL_SEND_MSG_REQ, body)
+        return reply_for(protocol.CHANNEL_SEND_MSG_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+          msg = {
+            msgid = "m-1",
+            ts = 1758000000000,
+            sections = { { type = protocol.IM_SEC_TYPE.text, content = "hello" } },
+          },
+        })
+      end,
+    })
+
+    local message = party.send(client, CID, "hello", { cseq = "abc", nick = "me" })
+    t.equal(message.msgid, "m-1")
+
+    local req = protocol.decode(protocol.CHANNEL_SEND_MSG_REQ, client.calls[1].body)
+    t.equal(req.to_cid, CID)
+    t.equal(req.cseq, "abc")
+    t.equal(req.nick, "me")
+    t.equal(#req.sections, 1)
+    local section = req.sections[1] -- the decoder already expanded it
+    t.equal(section.type, protocol.IM_SEC_TYPE.text)
+    t.equal(section.content, "hello")
+  end,
+
+  ["sending generates a cseq when none is given"] = function(t)
+    local client = client_with({
+      ["channel.srv.mgr.send_msg"] = function()
+        return reply_for(protocol.CHANNEL_SEND_MSG_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+        })
+      end,
+    })
+    party.send(client, CID, "hi")
+    local req = protocol.decode(protocol.CHANNEL_SEND_MSG_REQ, client.calls[1].body)
+    t.equal(#req.cseq, 13)
+  end,
+
+  ["open_party resolves and enters by default"] = function(t)
+    local client = client_with({
+      ["channel.srv.mgr.get_c_info"] = function()
+        return reply_for(protocol.CHANNEL_INFO_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+          cinfo = { cid = CID },
+        })
+      end,
+      ["channel.srv.mgr.enter"] = function()
+        return reply_for(protocol.CHANNEL_ENTER_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+          cinfo = { cid = CID },
+        })
+      end,
+    })
+    local header = party.open_party(client, CID)
+    t.equal(header.cid, CID)
+    t.ok(header.enter ~= nil, "enter result")
+    t.equal(#client.calls, 2)
+  end,
+
+  ["open_party can skip entering"] = function(t)
+    local client = by_cid({ cid = CID })
+    local header = party.open_party(client, CID, { enter = false })
+    t.equal(header.cid, CID)
+    t.equal(header.enter, nil)
+    t.equal(#client.calls, 1)
+  end,
+}

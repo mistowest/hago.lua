@@ -54,7 +54,8 @@ function M.authorize_url(opts)
   return login.GOOGLE_AUTH_URL .. "?" .. login.encode_form(params)
 end
 
-local function tokens_from_reply(reply)
+--- Normalise a Google token reply: expiry in ms, claims pulled from the JWT.
+function M.tokens_from_reply(reply)
   local claims = login.jwt_claims(reply.id_token or "")
   local expires_in = tonumber(reply.expires_in) or 0
   return {
@@ -84,7 +85,7 @@ function M.exchange(opts)
   local reply = login.form_post(login.GOOGLE_TOKEN_URL, form, {
     ["Content-Type"] = "application/x-www-form-urlencoded",
   }, opts.timeout)
-  return tokens_from_reply(reply)
+  return M.tokens_from_reply(reply)
 end
 
 --- Refresh an access token from a stored refresh token.
