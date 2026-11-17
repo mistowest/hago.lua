@@ -1,0 +1,34 @@
+-- Loader for the Rust core (`hagolua/_lib/hago_core.so`).
+--
+-- The shared object is looked up next to this module, so cloning the repository
+-- and running `./build.sh` is enough: no LUA_CPATH setup.
+
+local here = (debug.getinfo(1, "S").source:gsub("^@", ""))
+local dir = here:match("^(.*)[/\\][^/\\]*$") or "."
+
+local libdir = dir .. "/_lib"
+package.cpath = package.cpath .. ";" .. libdir .. "/?.so"
+
+local native = require("hago_core")
+
+local M = {}
+
+M.native = native
+M.version = native.version
+
+M.post = native.post
+M.serve_redirect = native.serve_redirect
+M.des3_encrypt = native.des3_encrypt
+M.des3_decrypt = native.des3_decrypt
+M.md5_hex = native.md5_hex
+M.sha256_hex = native.sha256_hex
+M.sha256_raw = native.sha256_raw
+M.rand_bytes = native.rand_bytes
+M.b64_encode = native.b64_encode
+M.b64_decode = native.b64_decode
+M.json_encode = native.json_encode
+M.json_decode = native.json_decode
+M.now_ms = native.now_ms
+M.uuid4 = native.uuid4
+
+return M

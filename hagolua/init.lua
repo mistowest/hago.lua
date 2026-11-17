@@ -1,0 +1,44 @@
+-- hagolua: an unofficial Hago client for LuaJIT.
+--
+-- ```lua
+-- local hago = require("hagolua")
+--
+-- local session = hago.session.load(".session.json")
+-- local client = hago.client(session)
+-- print(client:call("base.api.entry.get", "\8\1"))
+-- ```
+--
+-- The public surface is deliberately small: a session (identity + token), a
+-- client (transport + namespaces over every discovered RPC), and the login /
+-- OAuth helpers that produce sessions in the first place.
+
+local config = require("hagolua.config")
+local core = require("hagolua.core")
+local crypto = require("hagolua.crypto")
+local login = require("hagolua.login")
+local oauth = require("hagolua.oauth")
+local protocol = require("hagolua.protocol")
+local client = require("hagolua.client")
+
+local M = {}
+
+M.VERSION = core.version
+M.core = core
+M.config = config
+M.crypto = crypto
+M.protocol = protocol
+M.login = login
+M.oauth = oauth
+M.endpoints = require("hagolua.endpoints")
+
+--- New device identity (random device id). Pass fields to pin any of them.
+M.device = config.device
+
+--- Session from a table, or from a saved file with `config.load_session`.
+M.session = config.session
+M.load_session = config.load_session
+
+--- Create a client. `session` may be nil for unauthenticated dispatch calls.
+M.client = client.new
+
+return M

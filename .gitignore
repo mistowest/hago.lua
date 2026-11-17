@@ -1,0 +1,11 @@
+# build output
+/core/target/
+/hagolua/_lib/*.so
+
+# local toolchain (headers/libs for building the core)
+/.deps/
+
+# credentials and session state
+/.session.json
+/.google-oauth.json
+*.local.json
