@@ -8,4 +8,5 @@
 # credentials and session state
 /.session.json
 /.google-oauth.json
+/LOGIN.txt
 *.local.json
