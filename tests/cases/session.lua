@@ -2,18 +2,10 @@
 
 local hago = require("hagolua")
 local config = hago.config
+local helpers = require("helpers")
 
 local function temp_path()
-  local path = os.tmpname()
-  os.remove(path)
-  return path
-end
-
-local function mode_of(path)
-  local pipe = io.popen("stat -c %a '" .. path .. "' 2>/dev/null")
-  local mode = pipe:read("*l")
-  pipe:close()
-  return mode
+  return helpers.temp_path("session")
 end
 
 return {
@@ -50,9 +42,12 @@ return {
   ["the file is private"] = function(t)
     local path = temp_path()
     hago.session({ uid = "1", token = "t" }):save(path)
-    local mode = mode_of(path)
+    local mode = helpers.mode_of(path)
     os.remove(path)
-    t.equal(mode, "600")
+    -- Windows has no POSIX mode; the file inherits the profile ACL there.
+    if mode then
+      t.equal(mode, "600")
+    end
   end,
 
   ["a missing file fails clearly"] = function(t)

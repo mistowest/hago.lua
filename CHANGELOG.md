@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Windows: `build.ps1` produces `hagolua/_lib/hago_core.dll` without needing
+  LuaJIT headers or an import library (mlua links the Lua API through
+  raw-dylib); `hagolua/core.lua` now looks for both the `.so` and the `.dll`
+  name, and `-Link -LuaJit` keeps the explicit-import-library path for older
+  toolchains. `hagolua/platform.lua` holds the only OS-dependent code: the
+  browser opener (Windows, macOS, Linux) and the `0600` restriction, skipped
+  where the platform has no POSIX mode. The offline suite stopped depending on
+  `stat`/`ls`, and CI builds and tests on `windows-latest`.
 - Realtime channel (`hagolua/realtime.lua`, `hago.realtime`): the
   `ikxd_cproxy` WebSocket, `ikxd.cproxy.CProxy` framing (header, uri, body at
   field number = uri), gzip expansion, join/leave/heartbeat bodies, sequence

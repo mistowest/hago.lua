@@ -1,6 +1,8 @@
 # build output
 /core/target/
 /hagolua/_lib/*.so
+/hagolua/_lib/*.dll
+/hagolua/_lib/*.dylib
 
 # local toolchain (headers/libs for building the core)
 /.deps/

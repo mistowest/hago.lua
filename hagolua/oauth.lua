@@ -13,6 +13,7 @@ local core = require("hagolua.core")
 local config = require("hagolua.config")
 local crypto = require("hagolua.crypto")
 local login = require("hagolua.login")
+local platform = require("hagolua.platform")
 
 local M = {}
 
@@ -127,7 +128,7 @@ function M.login(opts)
 
   io.stderr:write("Opening the consent page:\n", url, "\n")
   if opts.open_browser ~= false then
-    os.execute(string.format("xdg-open '%s' >/dev/null 2>&1 &", url))
+    platform.open_url(url)
   end
   io.stderr:write(string.format("Waiting for the redirect on %s ...\n", redirect_uri))
 
@@ -153,13 +154,14 @@ end
 
 -- -- store ---------------------------------------------------------------
 
---- Persist client credentials and tokens as 0600.
+--- Persist client credentials and tokens as 0600 where the platform has POSIX
+--- modes; on Windows the file inherits the ACL of the profile directory.
 function M.save_store(path, store)
   path = path or M.DEFAULT_STORE
   local handle = assert(io.open(path, "w"))
   handle:write(core.json_encode(store), "\n")
   handle:close()
-  os.execute(string.format("chmod 600 '%s'", path))
+  platform.restrict(path)
   return path
 end
 

@@ -1,13 +1,16 @@
--- Loader for the Rust core (`hagolua/_lib/hago_core.so`).
+-- Loader for the Rust core (`hagolua/_lib/hago_core.so` on POSIX,
+-- `hago_core.dll` on Windows).
 --
--- The shared object is looked up next to this module, so cloning the repository
--- and running `./build.sh` is enough: no LUA_CPATH setup.
+-- The library is looked up next to this module, so cloning the repository and
+-- running the build script (`./build.sh` or `./build.ps1`) is enough: no
+-- LUA_CPATH setup. Both extensions stay in the path; the loader simply ignores
+-- the one that does not exist.
 
 local here = (debug.getinfo(1, "S").source:gsub("^@", ""))
 local dir = here:match("^(.*)[/\\][^/\\]*$") or "."
 
 local libdir = dir .. "/_lib"
-package.cpath = package.cpath .. ";" .. libdir .. "/?.so"
+package.cpath = package.cpath .. ";" .. libdir .. "/?.so;" .. libdir .. "/?.dll"
 
 local native = require("hago_core")
 

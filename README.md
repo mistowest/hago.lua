@@ -29,7 +29,8 @@ y-micro can be called from here.
 | Replies | `hagolua/rest.lua` | `common.Result` parsing, typed errors |
 | Client | `hagolua/client.lua` | namespaced access, batch, route discovery |
 | Login | `hagolua/login.lua`, `hagolua/oauth.lua` | third-party/guest login, Google loopback + PKCE |
-| Session | `hagolua/config.lua` | device identity, hosts, 0600 session files |
+| Session | `hagolua/config.lua` | device identity, hosts, 0600 session files (ACL on Windows) |
+| Platform | `hagolua/platform.lua` | browser opener and file restriction for the host OS |
 | Parties | `hagolua/party.lua` | ref/link resolution, `Enter`, `SendMsg` |
 | Realtime | `hagolua/realtime.lua` | cproxy WebSocket: frame codec, join/leave, heartbeat |
 | Views | `hagolua/model.lua` | stable names over decoded rooms, messages, users |
@@ -42,13 +43,13 @@ core exports and how the socket handle behaves.
 ## Requirements
 
 - LuaJIT 2.1 (the code uses `ffi` and `bit`)
-- LuaJIT headers to build the core (`luajit-devel`, or a copy under
+- LuaJIT headers to build the core on POSIX (`luajit-devel`, or a copy under
   `.deps/luajit/include`)
 - A Rust toolchain (`cargo`)
 
 `build.sh` looks for the headers in `$LUA_INC`, then `.deps/luajit/include`,
 then the usual system prefixes; `$LUA_LIB` and `$LUA_LIB_NAME` work the same
-way.
+way. The Windows build (`build.ps1`) needs none of that, as described below.
 
 ## Build
 
@@ -62,6 +63,43 @@ That produces `hagolua/_lib/hago_core.so`. Nothing else has to be installed:
 `hagolua/core.lua` appends that directory to `package.cpath` when it loads, so
 `require("hagolua")` works from the repository root without `LUA_PATH`/`LUA_CPATH`
 settings.
+
+### Windows
+
+The core is a LuaJIT module. mlua generates the import table for `lua51.dll`
+itself, so building it needs neither headers nor an import library — only
+Rust:
+
+```powershell
+git clone <repository-url> hago.lua
+cd hago.lua
+.\build.ps1
+```
+
+That writes `hagolua\_lib\hago_core.dll`. At load time the DLL resolves the Lua
+API from `lua51.dll`, which is the library your `luajit.exe` already uses; keep
+it next to the executable or on `PATH`. A LuaJIT 2.1 build from source produces
+both (`msvcbuild.bat` in `src\`), and prebuilt 2.1 packages ship the same pair.
+
+The Rust side is the default Windows toolchain (MSVC), which links the DLL with
+the Visual Studio C++ Build Tools — `rustup` offers to install them on first
+use.
+
+If PowerShell refuses to run the script:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+```
+
+For a toolchain older than raw-dylib (Rust < 1.71), or to link against an
+explicit import library:
+
+```powershell
+.\build.ps1 -Link -LuaJit C:\luajit
+```
+
+That sets `LUA_LIB` and `LUA_LIB_NAME` (default `lua51`) for the build, exactly
+as on POSIX.
 
 ## Quick start
 
@@ -160,8 +198,10 @@ luajit tools/login.lua --oauth-login --client-id "$CLIENT_ID" --write
 
 Two files, two lifetimes: `.google-oauth.json` holds the OAuth tokens (0600),
 `.session.json` holds the Hago token and the device identity it is bound to
-(0600). Both are in `.gitignore`. When dispatch starts answering `20453`, run
-stage 2 again; a browser is only needed when the Google refresh token is gone.
+(0600). On Windows there is no POSIX mode; both files inherit the ACL of the
+profile directory. Both are in `.gitignore`. When dispatch starts answering
+`20453`, run stage 2 again; a browser is only needed when the Google refresh
+token is gone.
 
 `tools/login.lua --help` lists the rest (guest login, `--env test`, `--json`,
 `--new-device`, `--store`/`--session` to keep several accounts apart).
@@ -258,6 +298,7 @@ handling, route-table sanity, and reply/error parsing.
 
 ```
 build.sh                     builds core/ and copies the .so into hagolua/_lib
+build.ps1                    same on Windows, producing hago_core.dll
 core/                        Rust crate (cdylib, loaded by mlua)
 hagolua/                     Lua modules; the only entry point is require("hagolua")
 hagolua/_lib/                build output (gitignored)

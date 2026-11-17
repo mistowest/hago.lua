@@ -6,9 +6,7 @@
 -- `X-DeviceId`).
 
 local core = require("hagolua.core")
-local ffi = require("ffi")
-
-ffi.cdef[[int chmod(const char *path, unsigned int mode);]]
+local platform = require("hagolua.platform")
 
 local M = {}
 
@@ -159,6 +157,9 @@ function Session:with_device(fields)
 end
 
 --- Write the session (and the device identity it is bound to) as 0600.
+---
+--- The mode is POSIX; on Windows the file inherits the ACL of the user profile
+--- directory, which is what protects it there.
 function Session:save(path)
   path = path or ".session.json"
   local payload = {
@@ -181,7 +182,7 @@ function Session:save(path)
   local handle = assert(io.open(path, "w"))
   handle:write(core.json_encode(payload), "\n")
   handle:close()
-  ffi.C.chmod(path, 384) -- 0600
+  platform.restrict(path)
   return path
 end
 

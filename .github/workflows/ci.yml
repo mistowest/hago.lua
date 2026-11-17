@@ -22,3 +22,31 @@ jobs:
 
       - name: Run the test suite
         run: luajit tests/run.lua
+
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # msvcbuild.bat needs the MSVC environment (cl.exe, link.exe).
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Build LuaJIT
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch v2.1 https://github.com/LuaJIT/LuaJIT.git "$env:RUNNER_TEMP/luajit"
+          Push-Location "$env:RUNNER_TEMP/luajit/src"
+          cmd /c msvcbuild.bat
+          Pop-Location
+
+      - name: Build the native core
+        shell: pwsh
+        run: .\build.ps1
+
+      - name: Run the test suite
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:RUNNER_TEMP\luajit\src;$env:PATH"
+          & "$env:RUNNER_TEMP\luajit\src\luajit.exe" tests\run.lua

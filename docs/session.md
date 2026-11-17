@@ -133,10 +133,12 @@ deliberately limited to reads: retrying `SendMsg` would post the message twice.
 
 ## Where they live
 
-Both files are written with mode `0600` and are in `.gitignore`. They are
-credentials: do not commit them, do not paste them in an issue, and delete them
-when you are done with the account. `--session FILE` and `--store FILE` move
-them somewhere else, which is handy for keeping several accounts apart:
+Both files are written with mode `0600` and are in `.gitignore`. On Windows the
+mode does not exist: the files inherit the ACL of the profile directory, so the
+same rule applies — keep them out of the repository. They are credentials: do
+not commit them, do not paste them in an issue, and delete them when you are
+done with the account. `--session FILE` and `--store FILE` move them somewhere
+else, which is handy for keeping several accounts apart:
 
 ```sh
 luajit tools/login.lua --oauth-refresh --store .acct-b-oauth.json --session .acct-b.json --write

@@ -7,12 +7,7 @@ local oauth = hago.oauth
 
 local CLIENT_ID = "1234-example.apps.googleusercontent.com"
 
-local function mode_of(path)
-  local pipe = io.popen("stat -c %a '" .. path .. "' 2>/dev/null")
-  local mode = pipe:read("*l")
-  pipe:close()
-  return mode
-end
+local helpers = require("helpers")
 
 return {
   ["pkce challenge is the sha256 of the verifier"] = function(t)
@@ -73,8 +68,7 @@ return {
   end,
 
   ["the store round trips and stays private"] = function(t)
-    local path = os.tmpname()
-    os.remove(path)
+    local path = helpers.temp_path("oauth")
     local store = {
       client_id = CLIENT_ID,
       client_secret = "",
@@ -82,17 +76,19 @@ return {
     }
     oauth.save_store(path, store)
     local loaded = oauth.load_store(path)
-    local mode = mode_of(path)
+    local mode = helpers.mode_of(path)
     os.remove(path)
 
     t.equal(loaded.client_id, CLIENT_ID)
     t.equal(loaded.tokens.refresh_token, "rt")
-    t.equal(mode, "600")
+    -- Windows has no POSIX mode; the file inherits the profile ACL there.
+    if mode then
+      t.equal(mode, "600")
+    end
   end,
 
   ["a missing or broken store is nil"] = function(t)
-    local path = os.tmpname()
-    os.remove(path)
+    local path = helpers.temp_path("oauth")
     t.equal(oauth.load_store(path), nil)
 
     local handle = assert(io.open(path, "w"))

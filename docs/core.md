@@ -78,3 +78,9 @@ object into `hagolua/_lib/hago_core.so`. LuaJIT headers are looked up in
 `$LUA_INC`, then `.deps/luajit/include`, then the usual system prefixes;
 `$LUA_LIB` and `$LUA_LIB_NAME` work the same way for the linker. The output is
 gitignored.
+
+On Windows the same build is `build.ps1`: it produces `hagolua\_lib\hago_core.dll`
+and is the reason `hagolua/core.lua` looks for both the `.so` and the `.dll`
+name in `package.cpath`. The build itself needs no LuaJIT headers: mlua emits
+the import table for `lua51.dll`, which is the copy `luajit.exe` loads at run
+time. `README.md` covers the command and the explicit-link fallback.

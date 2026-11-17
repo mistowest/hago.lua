@@ -15,11 +15,20 @@ local filter = arg[1]
 
 local function list_cases()
   local cases = {}
-  local pipe = io.popen('ls "' .. here .. '/cases" 2>/dev/null')
+  local is_windows = package.config:sub(1, 1) == "\\"
+  local dir = here .. "/cases"
+  local command
+  if is_windows then
+    command = 'dir /b "' .. dir:gsub("/", "\\") .. '"'
+  else
+    command = 'ls "' .. dir .. '" 2>/dev/null'
+  end
+  local pipe = io.popen(command)
   if not pipe then
     return cases
   end
   for line in pipe:lines() do
+    line = line:gsub("\r$", "")
     if line:match("%.lua$") then
       cases[#cases + 1] = line:gsub("%.lua$", "")
     end
