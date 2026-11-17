@@ -16,8 +16,10 @@
 - Verified against the live server: RFC 6455 upgrade, `JoinRoomReq` accepted,
   `ProbeNotify` on connect, `HeartbeatRes` (`next = 15`) after each heartbeat,
   and an `ack` (`uri = 0`, `header.code = 4`) for an unroutable uri.
-- Docs: `docs/realtime.md`; README gains a realtime section and the status no
-  longer says pushes are unimplemented.
+- Docs: `docs/realtime.md`, `docs/core.md`; README gains a realtime section and
+  the status no longer says pushes are unimplemented. `docs/protocol.md` notes
+  the 2^53 limit on int64 fields.
+- Examples: `examples/realtime.lua` (join, print frames, leave).
 - Client: `client:batch(specs)` (sequential, one Response per spec, failures
   carried in `:error()`), plus `hago.namespaces()` / `hago.endpoint(key)` route
   discovery without touching the network.

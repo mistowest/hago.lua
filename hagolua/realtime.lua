@@ -164,17 +164,8 @@ function Realtime:header(extra)
 end
 
 function Realtime:send(uri, body, extra_header)
-  self.seq = self.seq + 1
-  local header = {
-    sname = self.sname,
-    seqid = self.seq,
-    lang = self.lang,
-    version = self.version,
-    msgtype = 1,
-  }
-  for name, value in pairs(extra_header or {}) do
-    header[name] = value
-  end
+  local header = self:header(extra_header)
+  self.seq = header.seqid
   self.socket:send(M.encode(header, uri, body))
   return self.seq
 end

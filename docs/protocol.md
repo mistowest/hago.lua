@@ -64,12 +64,17 @@ local values = proto.decode(REQ, body)   -- { cid = "123", limit = 20, tags = { 
 ```
 
 Supported kinds: `int` (varint), `sint` (zigzag), `bool`, `string`, `bytes`,
-`double`, `fixed64`, `message`. `repeated` and `packed` are options; numbers are
-Lua numbers, so integers are exact up to 2^53 — beyond anything the protocol
-carries (millisecond timestamps are around 1.7e12).
+`double`, `fixed64`, `message`. `repeated` and `packed` are options.
+
+Numbers are Lua numbers, so integers are exact up to 2^53. That covers uids and
+millisecond timestamps, but not everything: the realtime probe timestamp is in
+nanoseconds (around 1.7e18) and would lose precision in a round-trip. For a
+field like that, keep the raw `body` and send the bytes back instead of
+decoding and re-encoding.
 
 Decoding keeps unknown fields in `_unknown`, so a reply can be partially
-decoded without losing what the specs do not model yet.
+decoded without losing what the specs do not model yet — the realtime channel
+uses that to read a body whose uri has no spec.
 
 ## Route keys
 

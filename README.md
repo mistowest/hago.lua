@@ -36,7 +36,8 @@ y-micro can be called from here.
 | Helpers | `hagolua/util.lua` | sequence ids, pacing, retry, percent decoding |
 
 Only the native core needs to know about TLS and ciphers; everything else is
-plain Lua and easy to read or change.
+plain Lua and easy to read or change. [docs/core.md](docs/core.md) lists what the
+core exports and how the socket handle behaves.
 
 ## Requirements
 
@@ -265,9 +266,9 @@ tools/login.lua              login CLI
 tools/session.lua            show/check the saved session
 tools/realtime.lua           watch the realtime channel of a party
 tools/send_msg.lua           party message CLI
-examples/                    runnable hello and send-to-party scripts
+examples/                    runnable hello, send-to-party and realtime scripts
 tests/                       self-contained test runner and cases
-docs/                        protocol, login/session, party and realtime notes
+docs/                        core, protocol, login/session, party and realtime notes
 ```
 
 The Lua modules are nested under `hagolua/` rather than `lua/`, so the
