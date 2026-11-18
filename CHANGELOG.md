@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Parties: `party.info` takes a canonical `cid` or the short ref and returns
+  the header (`cid`, `vcid`, name, `creator`, `owner`, `channel_type`), the
+  passcode, `online`, `is_private`, `tags`/`groups` and the relationships — the
+  `parent` party of a room (from `pid`) or the `rooms` of a party
+  (`GetCInfoList`). `party.users` lists who is online with profile, role and
+  seat, from `GetStatus` + `GetOnlines` + `GetUinfoByVer` + `GetMembers`;
+  `party.status`, `online_uids`, `profiles` and `member_rows` are the pieces.
+  `tools/party_info.lua` prints the whole card (`--json` for the raw table).
+  `biz.CInfo` now declares `owner` (tag 4), `is_private` (20), `official` (21)
+  and `tags` (42, with `biz.Tag.gid` at 30), and `biz.UserInfo` gained the
+  profile fields. Verified live: `GetCInfo` returns `ccute_info.vcid` for a
+  `cid`, so the `cid` → ref direction needs no extra call; `GetStatus` returns
+  owner and seats but no online count on this server, so the total comes from
+  `GetOnlines`; `GetGroupInfoByGid` answers 404 and is not used.
+- Session: an `X-Auth-Token` that already contains percent escapes is sent
+  untouched instead of being encoded twice, which the server rejected with
+  `HTTP 401`. Tokens saved by the login flow are already header-ready.
 - Parties: `Channel.GetCInfoDynamic` fills `CInfo.password` (tag 22) in the
   clear, so `hago.party.password` reads a locked party's passcode without
   entering and without spending the rate-limited `Channel.Enter` attempts;

@@ -231,6 +231,26 @@ it to `Channel.Enter`. `party.joined` lists the channels the account entered,
 `party.leave` leaves one and `party.uid_from_vid` resolves a profile's short
 `vid`.
 
+`party.info` describes a party from either spelling — the canonical `cid` or
+the short ref — and returns identity (`cid`, `vcid`, name, `creator`/`owner`),
+type (`party`/`room`), passcode, online count, tags/groups and the relationships
+(the `parent` party of a room, or the `rooms` of a party). With
+`{ users = true }` (the default in the tool) it also lists the people online
+with profile, role and seat:
+
+```lua
+local data = hago.party.info(client, "<cid or ref>")
+print(data.cid, data.vcid, data.type, data.online)
+for _, user in ipairs(data.users) do
+  print(user.uid, user.nickname, user.role_name)
+end
+```
+
+```sh
+luajit tools/party_info.lua <cid|ref>
+luajit tools/party_info.lua <cid|ref> --json
+```
+
 ```sh
 luajit tools/send_msg.lua --to <ref|link|cid> --text "hello"
 ```

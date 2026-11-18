@@ -98,6 +98,43 @@ local message = hago.party.send(client, header.cid, "hi", { nick = "me" })
 sequence id, otherwise a random one shaped like the app's is generated. The
 reply's `msg` is the created message (`msgid`, `ts`, `sections`).
 
+## Party card and the people online
+
+`party.info(client, ref)` accepts either spelling — the canonical `cid` or the
+short ref — and returns one table with the header and the relationships:
+
+```lua
+local data = hago.party.info(client, "<cid or ref>")
+print(data.cid, data.vcid, data.type)      -- both ids, "party" or "room"
+print(data.owner, data.online, data.locked)
+
+for _, tag in ipairs(data.tags) do
+  print(tag.text, tag.gid)                 -- the group behind the tag
+end
+for _, room in ipairs(data.rooms or {}) do
+  print(room.cid, room.name, room.vcid)    -- rooms of a party
+end
+```
+
+The `cid` → ref direction comes from `CInfo.ccute_info.vcid`, which
+`GetCInfo` already returns; the ref → `cid` direction stays on `GetCinfoByVCID`.
+A room carries `parent` (the party its `pid` points to) instead of `rooms`.
+
+The online list is on by default; `{ users = false }` skips it:
+
+```lua
+for _, user in ipairs(data.users or {}) do
+  print(user.uid, user.nickname, user.role_name, user.seat)
+end
+```
+
+`party.users` combines `GetStatus` (owner and seats), `GetOnlines` (uids),
+`Uinfo.GetUinfoByVer` (profiles) and `GetMembers` (role). Roles follow the app's
+`biz.ChannelRoleType`: `1 guest`, `5 member`, `10 admin`, `15 owner`. A uid that
+only appears on a seat is kept, so a speaker missing from `GetOnlines` is not
+dropped. `GetStatus` did not fill `onlines` on this server, so the count falls
+back to the number of uids returned by `GetOnlines`.
+
 | Function | Does |
 | --- | --- |
 | `party.is_cid(x)` | true for a canonical `cid` (`V1` or `V2`) |
@@ -107,8 +144,15 @@ reply's `msg` is the created message (`msgid`, `ts`, `sections`).
 | `party.leave(client, cid)` | `Channel.Leave`; `{ min_base = true }` also drops the base |
 | `party.send(client, cid, text)` | `Channel.SendMsg`; returns the created message |
 | `party.open_party(client, ref, opts)` | resolve and, unless `enter = false`, enter |
+| `party.info(client, ref, opts)` | header, ids, owner, tags/groups, parent/rooms and users |
 | `party.password(client, cid)` | passcode from `GetCInfoDynamic`, or `nil` when open |
 | `party.dynamic_cinfo(client, cid)` | the live `CInfo` plus `online` |
+| `party.rooms(client, cid)` | rooms of a party (`GetCInfoList`) |
+| `party.status(client, cid)` | `GetStatus`: owner, `onlines` and seats |
+| `party.online_uids(client, cid)` | uids online (`GetOnlines`) |
+| `party.profiles(client, uids)` | profiles by uid (`GetUinfoByVer`) |
+| `party.member_rows(client, cid, uids)` | roles by uid (`GetMembers`) |
+| `party.users(client, cid)` | online people with profile, role and seat |
 | `party.joined(client, uid)` | channels the account joined (`CInfo` list) |
 | `party.uid_from_vid(client, vid)` | the `uid` behind a profile's short `vid` |
 
@@ -117,6 +161,8 @@ reply's `msg` is the created message (`msgid`, `ts`, `sections`).
 ```sh
 luajit tools/send_msg.lua --to <ref|link|cid> --text "hello"
 luajit tools/send_msg.lua --to https://…/d/abc123456 --text "hi" --json
+luajit tools/party_info.lua <cid|ref>
+luajit tools/party_info.lua <cid|ref> --json
 ```
 
 Without `--no-enter` the channel is entered first. `--json` prints the `cid`,

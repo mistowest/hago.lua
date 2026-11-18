@@ -137,6 +137,293 @@ function M.password(client, cid)
   return password
 end
 
+-- `CInfo.channel_type` values the app acts on. A party (`1`) groups the
+-- rooms (`2`) whose `pid` is its `cid`.
+M.CHANNEL_TYPES = { [1] = "party", [2] = "room" }
+
+--- List the rooms inside a party (`Channel.GetCInfoList`).
+---
+--- The app sends the party `cid` in both `cid` and `pid` and keeps the entries
+--- whose `channel_type` is `2`; the party itself is type `1`.
+function M.rooms(client, party_cid)
+  local reply = client:route("channel.srv.mgr.get_c_info_list"):response(
+    protocol.encode(protocol.GET_CINFO_LIST_REQ, {
+      cid = party_cid,
+      pid = party_cid,
+      return_roles = true,
+    }))
+  local out = {}
+  for _, info in ipairs(reply:decode(protocol.GET_CINFO_LIST_RES).cinfos or {}) do
+    if info.channel_type == 2 then
+      out[#out + 1] = info
+    end
+  end
+  return out
+end
+
+-- `biz.ChannelRoleType` values, used by the member rows.
+M.ROLE_NAMES = { [1] = "guest", [5] = "member", [10] = "admin", [15] = "owner" }
+
+--- Live status of a channel (`Channel.GetStatus`).
+---
+--- The reply carries the online count, the owner uid and the mic seats
+--- (`seat_users`), which is how a party shows who is speaking.
+function M.status(client, cid)
+  local reply = client:route("channel.srv.mgr.get_status"):response(
+    protocol.encode(protocol.GET_STATUS_REQ, {
+      cids = { cid },
+      ret_owner = true,
+    }))
+  local statuses = reply:decode(protocol.GET_STATUS_RES).status or {}
+  return statuses[1] or {}
+end
+
+--- Uids currently in a channel (`Channel.GetOnlines`), in server order.
+function M.online_uids(client, cid, opts)
+  opts = opts or {}
+  local reply = client:route("channel.srv.mgr.get_onlines"):response(
+    protocol.encode(protocol.GET_ONLINES_REQ, {
+      cid = cid,
+      page = { offset = 0, limit = opts.limit or 100 },
+    }))
+  local decoded = reply:decode(protocol.GET_ONLINES_RES)
+  local out = {}
+  for _, uid in ipairs(decoded.uids or {}) do
+    out[#out + 1] = uid
+  end
+  return out, decoded.vip_uids or {}
+end
+
+--- Public profiles by uid (`Uinfo.GetUinfoByVer`), keyed by uid.
+function M.profiles(client, uids)
+  if #uids == 0 then
+    return {}
+  end
+  local request = {}
+  for _, uid in ipairs(uids) do
+    request[#request + 1] = { uid = uid }
+  end
+  local reply = client:route("uinfo.api.uinfo.get_uinfo_by_ver"):response(
+    protocol.encode(protocol.GET_UINFO_BY_VER_REQ, { uids = request }))
+  local out = {}
+  for _, info in ipairs(reply:decode(protocol.GET_UINFO_BY_VER_RES).infos or {}) do
+    if info.uid and info.uid ~= 0 then
+      out[info.uid] = info
+    end
+  end
+  return out
+end
+
+--- Member rows for `uids` (`Channel.GetMembers`), keyed by uid.
+---
+--- The row carries `role` (see `ROLE_NAMES`) and the `online` flag; a room
+--- without formal members answers an empty list.
+function M.member_rows(client, cid, uids)
+  if #uids == 0 then
+    return {}
+  end
+  local reply = client:route("channel.srv.mgr.get_members"):response(
+    protocol.encode(protocol.GET_MEMBERS_REQ, { cid = cid, uids = uids }))
+  local out = {}
+  for _, row in ipairs(reply:decode(protocol.GET_MEMBERS_RES).members or {}) do
+    if row.uid and row.uid ~= 0 then
+      out[row.uid] = row
+    end
+  end
+  return out
+end
+
+local function people(client, cid, live, limit)
+  local owner = live.owner or 0
+  local seats = {}
+  for _, seat in ipairs(live.seat_users or {}) do
+    if seat.uid and seat.uid ~= 0 then
+      seats[seat.uid] = seat
+    end
+  end
+
+  local uids, seen = {}, {}
+  local online, vip = M.online_uids(client, cid, { limit = limit })
+  for _, uid in ipairs(online) do
+    if uid ~= 0 and not seen[uid] then
+      seen[uid] = true
+      uids[#uids + 1] = uid
+    end
+  end
+  for uid in pairs(seats) do
+    if not seen[uid] then
+      seen[uid] = true
+      uids[#uids + 1] = uid
+    end
+  end
+
+  local known = M.profiles(client, uids)
+  local rows = M.member_rows(client, cid, uids)
+  local vip_uids = {}
+  for _, uid in ipairs(vip) do
+    vip_uids[uid] = true
+  end
+
+  local out = {}
+  for _, uid in ipairs(uids) do
+    local profile = known[uid] or {}
+    local row = rows[uid] or {}
+    out[#out + 1] = {
+      uid = uid,
+      vid = profile.vid,
+      nickname = profile.nickname,
+      avatar = profile.avatar,
+      signature = profile.signature,
+      sex = profile.sex,
+      vip_level = profile.vlv,
+      vip = vip_uids[uid] == true,
+      role = row.role,
+      role_name = M.ROLE_NAMES[row.role],
+      online = row.online == nil or row.online == true,
+      seat = seats[uid] and seats[uid].seat or nil,
+      owner = uid == owner,
+    }
+  end
+  return out
+end
+
+--- People currently in a channel, with profile, role and seat.
+---
+--- Reads `Channel.GetStatus` (owner and seats), `Channel.GetOnlines` (the uid
+--- list) and then, in one call each, `Uinfo.GetUinfoByVer` for the profiles and
+--- `Channel.GetMembers` for the roles. Uids that only appear on a seat are
+--- kept, so a speaker missing from `GetOnlines` is not dropped.
+function M.users(client, cid, opts)
+  opts = opts or {}
+  return people(client, cid, M.status(client, cid), opts.limit or 100)
+end
+
+local function merge_header(base, extra)
+  local out = {}
+  for key, value in pairs(base or {}) do
+    out[key] = value
+  end
+  for key, value in pairs(extra or {}) do
+    if value ~= nil and value ~= "" and value ~= 0 then
+      out[key] = value
+    end
+  end
+  return out
+end
+
+--- Describe a party from a `cid`, a `vcid`/ref or an invite link.
+---
+--- Resolves `ref` (so both spellings work), merges the header with the live
+--- fields from `dynamic_cinfo` and returns the identity (`cid`, `name`,
+--- `creator`, `owner`, `channel_type`, `vcid`), the passcode (`password`,
+--- `locked`), the live `online` count, the gate fields, the `tags` and the
+--- `groups` their `gid` points to.
+---
+--- Relationships come back too: a room (`channel_type = 2`) carries the
+--- `parent` party it belongs to (from `pid`) and a party (`channel_type = 1`)
+--- carries its `rooms`. `users` is the `party.users` list for this channel;
+--- pass `{ users = false }`, `{ rooms = false }` or `{ limit = N }` to tune it.
+--- `raw` keeps the merged `CInfo`.
+function M.info(client, ref, opts)
+  opts = opts or {}
+  local header = M.resolve(client, ref)
+  local cid = header and header.cid
+  if cid == nil or cid == "" then
+    fail(string.format("no channel for ref %q", tostring(ref)))
+  end
+
+  local ok, live = pcall(M.dynamic_cinfo, client, cid)
+  if not ok then
+    live = {}
+  end
+  local ok_status, live_status = pcall(M.status, client, cid)
+  if not ok_status then
+    live_status = {}
+  end
+  local cinfo = merge_header(header, live.cinfo)
+
+  local tags = cinfo.tags or {}
+  local groups, seen_group = {}, {}
+  for _, tag in ipairs(tags) do
+    local gid = tag.gid
+    if gid and gid ~= "" and not seen_group[gid] then
+      seen_group[gid] = true
+      groups[#groups + 1] = gid
+    end
+  end
+
+  local channel_type = cinfo.channel_type
+  local ccute = cinfo.ccute_info or {}
+  local out = {
+    cid = cid,
+    name = cinfo.name,
+    creator = cinfo.creator,
+    owner = cinfo.owner or live_status.owner,
+    channel_type = channel_type,
+    type = M.CHANNEL_TYPES[channel_type],
+    pid = cinfo.pid,
+    vcid = ccute.vcid,
+    bulletin = cinfo.bulletin,
+    avatar = cinfo.avatar,
+    theme_id = cinfo.theme_id,
+    version = cinfo.version,
+    is_private = cinfo.is_private,
+    official = cinfo.official,
+    created_time = cinfo.created_time,
+    update_time = cinfo.update_time,
+    enter_mode = cinfo.enter_mode,
+    join_mode = cinfo.join_mode,
+    lock_enter_mode = cinfo.lock_enter_mode,
+    password = (cinfo.password ~= "" and cinfo.password) or nil,
+    locked = cinfo.password ~= nil and cinfo.password ~= "",
+    online = live_status.onlines or live.online,
+    tags = tags,
+    groups = groups,
+    parent = nil,
+    rooms = nil,
+    users = nil,
+    raw = cinfo,
+  }
+
+  if channel_type == 2 and cinfo.pid and cinfo.pid ~= "" then
+    local parent = M.cinfo(client, cinfo.pid)
+    local parent_ccute = parent.ccute_info or {}
+    out.parent = {
+      cid = cinfo.pid,
+      name = parent.name,
+      channel_type = parent.channel_type,
+      type = M.CHANNEL_TYPES[parent.channel_type],
+      vcid = parent_ccute.vcid,
+    }
+  end
+
+  if opts.rooms ~= false and channel_type == 1 then
+    local listed = {}
+    local listed_ok, values = pcall(M.rooms, client, cid)
+    if listed_ok then
+      for _, room in ipairs(values) do
+        listed[#listed + 1] = {
+          cid = room.cid,
+          name = room.name,
+          vcid = (room.ccute_info or {}).vcid,
+          pid = room.pid,
+        }
+      end
+    end
+    out.rooms = listed
+  end
+
+  if opts.users ~= false then
+    local ok_users, values = pcall(people, client, cid, live_status, opts.limit or 100)
+    out.users = ok_users and values or {}
+    if out.online == nil and out.users then
+      out.online = #out.users
+    end
+  end
+
+  return out
+end
+
 --- List the channels `uid` has joined (`Channel.GetUserJoined`).
 ---
 --- Each entry is a `CInfo`, but the server fills only a few fields here (`cid`,

@@ -6,6 +6,7 @@ local protocol = hago.protocol
 
 local CID = "C_1234_V2_br_5678_br"
 local CID_V1 = "C_1234_V1_br_5678_br"
+local ROOM_CID = "C_5678_V2_br_9999_br"
 
 --- Reply object with the same `:decode` the real one has.
 local function reply_for(spec, values)
@@ -358,5 +359,148 @@ return {
     local header = party.open_party(client, CID, { password = "1234" })
     t.equal(header.cid, CID)
     t.ok(header.enter ~= nil, "enter result")
+  end,
+
+  ["info accepts a cid and merges the live fields"] = function(t)
+    local client = client_with({
+      ["channel.srv.mgr.get_c_info"] = function()
+        return reply_for(protocol.CHANNEL_INFO_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+          cinfo = { cid = CID, name = "Test Party", channel_type = 1 },
+        })
+      end,
+      ["channel.srv.mgr.get_c_info_dynamic"] = function()
+        return reply_for(protocol.GET_CINFO_DYNAMIC_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+          cinfo = {
+            cid = CID,
+            name = "Test Party",
+            channel_type = 1,
+            password = "1234",
+          },
+          online = 12,
+        })
+      end,
+      ["channel.srv.mgr.get_c_info_list"] = function()
+        return reply_for(protocol.GET_CINFO_LIST_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+          cinfos = {
+            { cid = ROOM_CID, name = "Test Room", channel_type = 2,
+              ccute_info = { vcid = "room1" } },
+            { cid = "C_2_V2_br_3_br", name = "Nested Party", channel_type = 1 },
+          },
+        })
+      end,
+      ["channel.srv.mgr.get_status"] = function()
+        return reply_for(protocol.GET_STATUS_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+          status = { { cid = CID, onlines = 12, owner = 42 } },
+        })
+      end,
+    })
+    local info = party.info(client, CID, { users = false })
+    t.equal(info.cid, CID)
+    t.equal(info.name, "Test Party")
+    t.equal(info.type, "party")
+    t.equal(info.owner, 42)
+    t.equal(info.password, "1234")
+    t.equal(info.locked, true)
+    t.equal(info.online, 12)
+    t.equal(#info.rooms, 1)
+    t.equal(info.rooms[1].cid, ROOM_CID)
+    t.equal(info.rooms[1].vcid, "room1")
+  end,
+
+  ["info accepts a ref and names the parent party of a room"] = function(t)
+    local client = client_with({
+      ["channel.srv.mgr.get_cinfo_by_vcid"] = function()
+        return reply_for(protocol.GET_CINFO_BY_VCID_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+          cinfo = { cid = ROOM_CID, name = "Test Room", channel_type = 2,
+                    pid = CID, ccute_info = { vcid = "good" } },
+        })
+      end,
+      ["channel.srv.mgr.get_c_info_dynamic"] = function()
+        return reply_for(protocol.GET_CINFO_DYNAMIC_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+          cinfo = { cid = ROOM_CID, name = "Test Room", channel_type = 2,
+                    pid = CID },
+          online = 4,
+        })
+      end,
+      ["channel.srv.mgr.get_c_info"] = function()
+        return reply_for(protocol.CHANNEL_INFO_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+          cinfo = { cid = CID, name = "Test Party", channel_type = 1,
+                    ccute_info = { vcid = "party1" } },
+        })
+      end,
+      ["channel.srv.mgr.get_status"] = function()
+        return reply_for(protocol.GET_STATUS_RES, {
+          status = { { cid = ROOM_CID, onlines = 4, owner = 42 } },
+        })
+      end,
+    })
+    local info = party.info(client, "good", { users = false })
+    t.equal(info.cid, ROOM_CID)
+    t.equal(info.vcid, "good")
+    t.equal(info.type, "room")
+    t.equal(info.parent.cid, CID)
+    t.equal(info.parent.name, "Test Party")
+    t.equal(info.parent.type, "party")
+    t.equal(info.parent.vcid, "party1")
+  end,
+
+  ["info lists the online users with profile, role and seat"] = function(t)
+    local client = client_with({
+      ["channel.srv.mgr.get_c_info"] = function()
+        return reply_for(protocol.CHANNEL_INFO_RES, {
+          cinfo = { cid = ROOM_CID, name = "Test Room", channel_type = 2,
+                    pid = CID },
+        })
+      end,
+      ["channel.srv.mgr.get_c_info_dynamic"] = function()
+        return reply_for(protocol.GET_CINFO_DYNAMIC_RES, { cinfo = {} })
+      end,
+      ["channel.srv.mgr.get_status"] = function()
+        return reply_for(protocol.GET_STATUS_RES, {
+          status = { {
+            cid = ROOM_CID,
+            onlines = 2,
+            owner = 555,
+            seat_users = { { seat = 1, uid = 777, status = 1 } },
+          } },
+        })
+      end,
+      ["channel.srv.mgr.get_onlines"] = function()
+        return reply_for(protocol.GET_ONLINES_RES, { uids = { 555 } })
+      end,
+      ["uinfo.api.uinfo.get_uinfo_by_ver"] = function()
+        return reply_for(protocol.GET_UINFO_BY_VER_RES, {
+          infos = {
+            { uid = 555, vid = 11, nickname = "Owner" },
+            { uid = 777, vid = 22, nickname = "Speaker" },
+          },
+        })
+      end,
+      ["channel.srv.mgr.get_members"] = function()
+        return reply_for(protocol.GET_MEMBERS_RES, {
+          members = {
+            { uid = 555, role = 15, online = true },
+            { uid = 777, role = 5, online = true },
+          },
+        })
+      end,
+    })
+    local users = party.users(client, ROOM_CID)
+    t.equal(#users, 2)
+    t.equal(users[1].uid, 555)
+    t.equal(users[1].nickname, "Owner")
+    t.equal(users[1].role_name, "owner")
+    t.equal(users[1].owner, true)
+    t.equal(users[1].seat, nil)
+    t.equal(users[2].uid, 777)
+    t.equal(users[2].role_name, "member")
+    t.equal(users[2].seat, 1)
   end,
 }

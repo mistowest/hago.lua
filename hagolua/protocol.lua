@@ -52,7 +52,7 @@ end)
 
 -- common.Page -- pagination envelope used by member listings.
 M.PAGE = def("common.Page", function(m)
-  m:add(1, "snap", "bytes")
+  m:add(1, "snap", "int")
   m:add(2, "offset", "int")
   m:add(3, "limit", "int")
   m:add(4, "total", "int")
@@ -176,20 +176,37 @@ end)
 -- biz.CInfo -- a channel/party header. Only the fields a client needs.
 -- `password` (tag 22) is the plain party passcode; `GetCInfo` leaves it empty,
 -- `GetCInfoDynamic` fills it.
+-- biz.Tag -- a channel tag. `gid` links the tag to the group it belongs to.
+M.TAG = def("net.ihago.base.tag.Tag", function(m)
+  m:add(1, "tid", "string")
+  m:add(2, "topic_id", "string")
+  m:add(10, "text", "string")
+  m:add(28, "type", "int")
+  m:add(30, "gid", "string")
+end)
+
 M.CINFO = def("biz.CInfo", function(m)
   m:add(1, "cid", "string")
   m:add(2, "pid", "string")
   m:add(3, "creator", "int")
+  m:add(4, "owner", "int")
   m:add(5, "name", "string")
   m:add(6, "bulletin", "string")
+  m:add(10, "created_time", "int")
   m:add(11, "ccute_info", "message", { message = M.CCUTE_INFO })
   m:add(12, "channel_type", "int")
+  m:add(13, "update_time", "int")
+  m:add(20, "is_private", "bool")
+  m:add(21, "official", "bool")
   m:add(22, "password", "string")
+  m:add(30, "speak_mode", "int")
   m:add(31, "enter_mode", "int")
   m:add(32, "join_mode", "int")
+  m:add(42, "tags", "message", { message = M.TAG, repeated = true })
   m:add(43, "avatar", "string")
   m:add(44, "version", "int")
   m:add(70, "lock_enter_mode", "int")
+  m:add(116, "theme_id", "string")
 end)
 
 -- net.ihago.channel.srv.mgr.ShowInfo -- the creation/show card a party is
@@ -318,13 +335,18 @@ M.VID = def("biz.Vid", function(m)
   m:add(1, "vid", "int")
 end)
 
--- biz.Uinfo -- a public profile. Only the identity fields matter here.
-M.UINFO = def("biz.Uinfo", function(m)
+-- biz.UserInfo -- a public profile. `vlv` is the VIP level, `utype` the
+-- account type; `nickname` is tag 4 (`nick` in the app).
+M.UINFO = def("biz.UserInfo", function(m)
   m:add(1, "uid", "int")
   m:add(2, "vid", "int")
+  m:add(3, "sex", "int")
+  m:add(4, "nickname", "string")
   m:add(5, "avatar", "string")
   m:add(7, "signature", "string")
-  m:add(10, "nickname", "string")
+  m:add(18, "vlv", "int")
+  m:add(21, "region", "string")
+  m:add(30, "utype", "int")
 end)
 
 -- net.ihago.uinfo.api.uinfo.GetUinfoByVidVer -- resolve `vid` to the profile.
@@ -336,6 +358,84 @@ end)
 M.GET_UINFO_BY_VID_VER_RES = def("net.ihago.uinfo.api.uinfo.GetUinfoByVidVerRes", function(m)
   m:add(1, "vids", "message", { message = M.VID, repeated = true })
   m:add(2, "uinfos", "message", { message = M.UINFO, repeated = true })
+end)
+
+-- net.ihago.uinfo.api.uinfo.UIDVer -- an account plus the profile version the
+-- caller already has (zero means "whatever the server has").
+M.UID_VER = def("net.ihago.uinfo.api.uinfo.UIDVer", function(m)
+  m:add(1, "uid", "int")
+  m:add(2, "ver", "int")
+end)
+
+-- net.ihago.uinfo.api.uinfo.GetUinfoByVer -- profiles by `uid`.
+M.GET_UINFO_BY_VER_REQ = def("net.ihago.uinfo.api.uinfo.GetUinfoByVerReq", function(m)
+  m:add(1, "uids", "message", { message = M.UID_VER, repeated = true })
+  m:add(2, "fields", "string", { repeated = true })
+  m:add(3, "extra_fields", "string", { repeated = true })
+  m:add(4, "selector", "message", { message = M.UINFO })
+  m:add(5, "consistency", "int")
+end)
+
+M.GET_UINFO_BY_VER_RES = def("net.ihago.uinfo.api.uinfo.GetUinfoByVerRes", function(m)
+  m:add(1, "result", "message", { message = M.RESULT })
+  m:add(2, "infos", "message", { message = M.UINFO, repeated = true })
+end)
+
+-- net.ihago.channel.srv.mgr.GetStatusReq -- channel status for a batch of cids.
+M.GET_STATUS_REQ = def("net.ihago.channel.srv.mgr.GetStatusReq", function(m)
+  m:add(1, "cids", "string", { repeated = true })
+  m:add(2, "ret_owner", "bool")
+  m:add(3, "ret_top_onlines", "bool")
+end)
+
+-- biz.SeatUser -- a mic seat and who is on it.
+M.SEAT_USER = def("biz.SeatUser", function(m)
+  m:add(1, "seat", "int")
+  m:add(2, "uid", "int")
+  m:add(3, "status", "int")
+  m:add(4, "ts", "int")
+end)
+
+-- net.ihago.channel.srv.mgr.ChannelStatus -- live counters and the owner.
+M.CHANNEL_STATUS = def("net.ihago.channel.srv.mgr.ChannelStatus", function(m)
+  m:add(1, "cid", "string")
+  m:add(2, "onlines", "int")
+  m:add(3, "current_plugin_info", "message", { message = M.PLUGIN_INFO })
+  m:add(4, "seat_users", "message", { message = M.SEAT_USER, repeated = true })
+  m:add(5, "owner", "int")
+  m:add(6, "top_onlines", "int")
+  m:add(7, "fake_num", "int")
+end)
+
+M.GET_STATUS_RES = def("net.ihago.channel.srv.mgr.GetStatusRes", function(m)
+  m:add(1, "result", "message", { message = M.RESULT })
+  m:add(10, "status", "message", { message = M.CHANNEL_STATUS, repeated = true })
+end)
+
+-- net.ihago.channel.srv.mgr.GetOnlinesReq -- the uids currently in a channel.
+M.GET_ONLINES_REQ = def("net.ihago.channel.srv.mgr.GetOnlinesReq", function(m)
+  m:add(1, "cid", "string")
+  m:add(2, "page", "message", { message = M.PAGE })
+  m:add(3, "only_potential", "bool")
+  m:add(4, "only_human_uids", "bool")
+end)
+
+M.GET_ONLINES_RES = def("net.ihago.channel.srv.mgr.GetOnlinesRes", function(m)
+  m:add(1, "result", "message", { message = M.RESULT })
+  m:add(2, "page", "message", { message = M.PAGE })
+  m:add(10, "uids", "int", { repeated = true, packed = true })
+  m:add(11, "vip_uids", "int", { repeated = true, packed = true })
+end)
+
+-- net.ihago.channel.srv.mgr.GetMembersReq -- member rows for specific uids.
+M.GET_MEMBERS_REQ = def("net.ihago.channel.srv.mgr.GetMembersReq", function(m)
+  m:add(1, "cid", "string")
+  m:add(2, "uids", "int", { repeated = true, packed = true })
+end)
+
+M.GET_MEMBERS_RES = def("net.ihago.channel.srv.mgr.GetMembersRes", function(m)
+  m:add(1, "result", "message", { message = M.RESULT })
+  m:add(10, "members", "message", { message = M.CHANNEL_MEMBER, repeated = true })
 end)
 
 M.CHANNEL_SEND_MSG_REQ = def("net.ihago.channel.srv.mgr.SendMsgReq", function(m)
