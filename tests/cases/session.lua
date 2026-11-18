@@ -39,6 +39,12 @@ return {
     t.equal(loaded:header_token(), "a%2Bb%2Fc%2Cd")
   end,
 
+  ["an already-encoded token is not encoded twice"] = function(t)
+    local session = hago.session({ uid = "1", token = "a%2Bb%2Fc%2Cd" })
+    t.equal(session:header_token(), "a%2Bb%2Fc%2Cd")
+    t.equal(session:cookie(), "X-Auth-Token=a%2Bb%2Fc%2Cd")
+  end,
+
   ["the file is private"] = function(t)
     local path = temp_path()
     hago.session({ uid = "1", token = "t" }):save(path)

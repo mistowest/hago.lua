@@ -137,7 +137,13 @@ function Session:host()
 end
 
 --- Token as it goes on the wire. The stored form is raw (`c_auth,s_t`).
+---
+--- A token that already carries percent escapes is used untouched: the login
+--- RPC may hand back a header-ready value, and encoding it twice breaks auth.
 function Session:header_token()
+  if self.token:find("%", 1, true) then
+    return self.token
+  end
   return M.percent_encode(self.token)
 end
 
