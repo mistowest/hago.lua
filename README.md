@@ -47,6 +47,9 @@ core exports and how the socket handle behaves.
   `.deps/luajit/include`)
 - A Rust toolchain (`cargo`)
 
+Python 3 is used only by `tools/scan_apk.py` to regenerate the documentation
+inventory; the client does not import it.
+
 `build.sh` looks for the headers in `$LUA_INC`, then `.deps/luajit/include`,
 then the usual system prefixes; `$LUA_LIB` and `$LUA_LIB_NAME` work the same
 way. The Windows build (`build.ps1`) needs none of that, as described below.
@@ -395,6 +398,7 @@ hagolua/                     Lua modules; the only entry point is require("hagol
 hagolua/_lib/                build output (gitignored)
 hagolua/endpoints.lua        generated route table
 tools/gen_endpoints.lua      route-table generator
+tools/scan_apk.py            dump inventory and per-area dossiers generator
 tools/login.lua              login CLI
 tools/session.lua            show/check the saved session
 tools/realtime.lua           watch the realtime channel of a party
@@ -420,6 +424,8 @@ sits next to the code that loads it.
 - [Realtime](docs/realtime.md) — `/ikxd_cproxy` and `InnerV2`
 - [Decompiled-code coverage](docs/coverage.md) — what was read in the app, where,
   and what is still missing
+- [APK inventory](docs/inventory/README.md) and [areas](docs/areas/INDEX.md) —
+  every route, message, permission and native library the dump contains
 
 ## Status
 

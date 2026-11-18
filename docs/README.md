@@ -23,6 +23,9 @@ and a realtime socket. These pages go from the wire to the modules that wrap it.
 - [Native core](core.md) — the Rust cdylib, the JSON/base64 FFI and its limits
 - [Decompiled-code coverage](coverage.md) — what was read in the app, where,
   and what is still missing
+- [APK inventory](inventory/README.md) — 1,840 routes, messages, manifest and
+  native libraries
+- [Areas](areas/INDEX.md) — one dossier per `net/ihago` area
 
 ## Quick reference
 

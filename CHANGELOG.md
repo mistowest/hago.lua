@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Docs/tools: `tools/scan_apk.py` reads the decompiled tree and the route table
+  and generates the structural inventory as versioned Markdown:
+  `docs/inventory/` (manifest, permissions, exported components, 1,840 routes
+  across 203 services, request/response fields, 36 native libraries and package
+  counts) and `docs/areas/` (one dossier per `net/ihago` area, 46). 1,766 of
+  the routes have both request and response located; the other 74 are server or
+  admin routes with no class in the APK. The inventory says what exists; the
+  [coverage page](docs/coverage.md) says what works.
 - Docs: `docs/README.md` now indexes every page, and `docs/coverage.md`
   records, per capability, the route, the path in the decompiled tree, where
   the evidence lives and whether it is proven, read, discarded or not tested.

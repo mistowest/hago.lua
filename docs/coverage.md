@@ -6,6 +6,11 @@ client relies on came from — and what has not been read yet.
 The target is Hago 5.56.2 (`com.yy.hiyo`), decompiled with `jadx`. Paths below
 are relative to that tree's `sources/` directory.
 
+What **exists** in the dump — the 1,840 routes, the messages behind each one,
+the manifest, the native libraries and a dossier per area — is in the
+[APK inventory](inventory/README.md). This page records only what has been
+**proven** or discarded.
+
 ## How to read it
 
 | Mark | Meaning |
