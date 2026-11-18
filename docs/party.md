@@ -1,9 +1,9 @@
 # Parties
 
 A party is a channel. Its canonical id is the `cid`
-(`C_<n>_V2_<region>_<n>_<region>`), but nobody types that: invite links and
-share codes carry a short ref that the server resolves. `hagolua.party` runs the
-same three steps the app runs:
+(`C_<n>_V<version>_<region>_<n>_<region>`, with `V1` and `V2` both in the
+wild), but nobody types that: invite links and share codes carry a short ref
+that the server resolves. `hagolua.party` runs the same three steps the app runs:
 
 1. **resolve** — `Channel.GetCinfoByVCID` turns the ref into the full `CInfo`
    (or `Channel.GetCInfo` when the input already is a `cid`);
@@ -13,6 +13,11 @@ same three steps the app runs:
 Entering is what makes a party you found through a link usable: `SendMsg` goes
 through for a channel the account has entered, even when the party never shows
 up in `GetMyJoined` — that only lists parties the account *joined*.
+
+A locked party needs one more step before `Enter`: `Channel.GetCInfoDynamic`
+answers with `CInfo.password` (`tag 22`) in the clear, so `party.password` reads
+the passcode without entering and without spending `Channel.Enter` attempts,
+which are rate limited.
 
 ## References
 
@@ -46,6 +51,13 @@ print(hago.model.message(message).text)
 is harmless. Pass `{ enter = false }` to resolve only, which is what you want
 when you just need the channel header.
 
+A locked party takes its passcode on `Enter`:
+
+```lua
+local code = hago.party.password(client, cid)   -- GetCInfoDynamic
+local header = hago.party.open_party(client, cid, { password = code })
+```
+
 The steps are also available separately:
 
 ```lua
@@ -57,6 +69,20 @@ local message = hago.party.send(client, header.cid, "hi", { nick = "me" })
 `send` builds a single `text` section; pass `cseq` to control the client-side
 sequence id, otherwise a random one shaped like the app's is generated. The
 reply's `msg` is the created message (`msgid`, `ts`, `sections`).
+
+| Function | Does |
+| --- | --- |
+| `party.is_cid(x)` | true for a canonical `cid` (`V1` or `V2`) |
+| `party.parse_ref(x)` | reduce a link/`roomId`/ref to a resolvable id, offline |
+| `party.resolve(client, ref)` | `CInfo` for the ref, link or `cid` |
+| `party.enter(client, cid)` | `Channel.Enter`; returns the `EnterRes` |
+| `party.leave(client, cid)` | `Channel.Leave`; `{ min_base = true }` also drops the base |
+| `party.send(client, cid, text)` | `Channel.SendMsg`; returns the created message |
+| `party.open_party(client, ref, opts)` | resolve and, unless `enter = false`, enter |
+| `party.password(client, cid)` | passcode from `GetCInfoDynamic`, or `nil` when open |
+| `party.dynamic_cinfo(client, cid)` | the live `CInfo` plus `online` |
+| `party.joined(client, uid)` | channels the account joined (`CInfo` list) |
+| `party.uid_from_vid(client, vid)` | the `uid` behind a profile's short `vid` |
 
 ## From the shell
 

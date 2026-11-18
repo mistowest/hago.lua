@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Parties: `Channel.GetCInfoDynamic` fills `CInfo.password` (tag 22) in the
+  clear, so `hago.party.password` reads a locked party's passcode without
+  entering and without spending the rate-limited `Channel.Enter` attempts;
+  `open_party` forwards `{ password = … }` to `Enter`. The same pass adds
+  `GetUserJoined` (`party.joined`), `Channel.Leave` (`party.leave`) and
+  `GetUinfoByVidVer` (`party.uid_from_vid`), and `is_cid` now accepts the `V1`
+  channels the API still returns as well as `V2`. The message specs follow the
+  app's `CInfo`/`GetCInfoDynamicRes`/`GetUserJoinedRes`/`LeaveReq`/`ShowInfo`
+  and the extended `EnterReq`. Ten offline cases (169 total) and
+  `docs/party.md`.
 - Level rewards (`hagolua/level_rewards.lua`, `hago.level_rewards`): the level
   centre's web page uses a JSON gateway with the WebView cookies (`uaasCookie`
   and `hagouid`), not the protobuf dispatch. On Android the page's

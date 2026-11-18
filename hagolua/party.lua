@@ -1,13 +1,18 @@
 -- Parties: resolve an invite to a channel, enter it, send to it.
 --
 -- A party is a channel. Its canonical id is the `cid`
--- (`C_<n>_V2_<region>_<n>_<region>`), but nobody types that: invite links and
--- share codes carry a short ref that the server resolves. The flow is
+-- (`C_<n>_V<version>_<region>_<n>_<region>`), but nobody types that: invite
+-- links and share codes carry a short ref that the server resolves. The flow
+-- is
 --
 --   1. resolve — `Channel.GetCinfoByVCID` turns the ref into the full `CInfo`
 --      (or `Channel.GetCInfo` when the input already is a `cid`);
 --   2. enter   — `Channel.Enter` visits/joints the channel by `cid`;
 --   3. send    — `Channel.SendMsg` posts a text message to the `cid`.
+--
+-- A locked party adds a passcode step: `Channel.GetCInfoDynamic` answers with
+-- `CInfo.password` in the clear, so `party.password` reads it without entering
+-- and without spending `Channel.Enter` attempts (which are rate limited).
 --
 -- Entering is what makes a party found through a link usable: `SendMsg` goes
 -- through for a channel the account has entered, even when the party does not
@@ -28,9 +33,12 @@ local function fail(message)
 end
 
 --- True when `value` already looks like a canonical channel id.
+---
+--- Both channel versions in the wild match: `..._V1_...` (older channels,
+--- still returned by the API) and `..._V2_...`.
 function M.is_cid(value)
-  value = tostring(value or "")
-  return value:sub(1, 2) == "C_" and value:find("_V2_", 1, true) ~= nil
+  value = tostring(value or ""):match("^%s*(.-)%s*$")
+  return value:match("^C_%d+_V%d+_") ~= nil
 end
 
 --- Read the `?roomId=...`-style id out of a link, if it carries one.
@@ -103,6 +111,70 @@ function M.cinfo(client, cid)
   return header
 end
 
+--- Channel header with the live fields (`Channel.GetCInfoDynamic`).
+---
+--- Returns the decoded `GetCInfoDynamicRes`. The `cinfo` it carries is the one
+--- place the server hands out `password` in the clear.
+function M.dynamic_cinfo(client, cid, opts)
+  opts = opts or {}
+  local values = { cid = cid, get_online = opts.get_online ~= false }
+  local reply = client:route("channel.srv.mgr.get_c_info_dynamic"):response(
+    protocol.encode(protocol.GET_CINFO_DYNAMIC_REQ, values))
+  return reply:decode(protocol.GET_CINFO_DYNAMIC_RES)
+end
+
+--- A party's passcode, or `nil` when it is open.
+---
+--- `Channel.GetCInfoDynamic` answers with `CInfo.password` populated, so the
+--- passcode comes back without entering the party and without touching the
+--- `Channel.Enter` rate limit.
+function M.password(client, cid)
+  local header = M.dynamic_cinfo(client, cid).cinfo or {}
+  local password = header.password
+  if password == nil or password == "" then
+    return nil
+  end
+  return password
+end
+
+--- List the channels `uid` has joined (`Channel.GetUserJoined`).
+---
+--- Each entry is a `CInfo`, but the server fills only a few fields here (`cid`,
+--- `name`); the passcode is not among them. Use the returned cids with
+--- `dynamic_cinfo` when the password is what you are after.
+function M.joined(client, uid, opts)
+  opts = opts or {}
+  local reply = client:route("channel.srv.mgr.get_user_joined"):response(
+    protocol.encode(protocol.GET_USER_JOINED_REQ, {
+      uid = tonumber(uid),
+      return_roles = true,
+      return_common_channels = true,
+      sort_type = opts.sort_type or 0,
+    }))
+  return reply:decode(protocol.GET_USER_JOINED_RES).cinfos or {}
+end
+
+--- Resolve a profile's short `vid` to its long `uid`.
+---
+--- The app shows `vid` on profiles and in share links; channel calls address
+--- the account by `uid`. Returns `nil` when the `vid` is unknown.
+function M.uid_from_vid(client, vid)
+  local number = tonumber(vid)
+  if not number then
+    fail("vid is not a number")
+  end
+  local reply = client:route("uinfo.api.uinfo.get_uinfo_by_vid_ver"):response(
+    protocol.encode(protocol.GET_UINFO_BY_VID_VER_REQ, {
+      vids = { { vid = number } },
+    }))
+  for _, uinfo in ipairs(reply:decode(protocol.GET_UINFO_BY_VID_VER_RES).uinfos or {}) do
+    if uinfo.uid and uinfo.uid ~= 0 then
+      return uinfo.uid
+    end
+  end
+  return nil
+end
+
 --- Resolve a party ref or link to its `CInfo`. Raises `{kind="party"}`.
 function M.resolve(client, ref)
   local text = tostring(ref or ""):match("^%s*(.-)%s*$")
@@ -144,6 +216,17 @@ function M.enter(client, cid, fields)
   return reply:decode(protocol.CHANNEL_ENTER_RES)
 end
 
+--- Leave a channel by `cid`; returns the decoded `LeaveRes`.
+function M.leave(client, cid, opts)
+  opts = opts or {}
+  local reply = client:route("channel.srv.mgr.leave"):response(
+    protocol.encode(protocol.CHANNEL_LEAVE_REQ, {
+      cid = cid,
+      min_base = opts.min_base == true,
+    }))
+  return reply:decode(protocol.CHANNEL_LEAVE_RES)
+end
+
 --- Send a text message to a channel by `cid`; returns the created message.
 ---
 --- `opts.cseq` overrides the client-side sequence id; `opts.nick`/`opts.avatar`
@@ -175,13 +258,22 @@ end
 --- Resolve `ref` and, by default, enter the channel.
 ---
 --- The channel is entered before returning so a party found through a link is
---- ready for `send`; entering an already-joined party is harmless.
+--- ready for `send`; entering an already-joined party is harmless. A
+--- `password` (or `opts.enter_fields.password`) is forwarded to `enter`, which
+--- is what a locked party needs.
 function M.open_party(client, ref, opts)
   opts = opts or {}
   local header = M.resolve(client, ref)
   local cid = header.cid
   if opts.enter ~= false and cid and cid ~= "" then
-    header.enter = M.enter(client, cid, opts.enter_fields)
+    local fields = {}
+    for key, value in pairs(opts.enter_fields or {}) do
+      fields[key] = value
+    end
+    if opts.password then
+      fields.password = opts.password
+    end
+    header.enter = M.enter(client, cid, fields)
   end
   return header
 end

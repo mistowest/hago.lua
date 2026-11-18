@@ -31,7 +31,7 @@ y-micro can be called from here.
 | Login | `hagolua/login.lua`, `hagolua/oauth.lua` | third-party/guest login, Google loopback + PKCE |
 | Session | `hagolua/config.lua` | device identity, hosts, 0600 session files (ACL on Windows) |
 | Platform | `hagolua/platform.lua` | browser opener and file restriction for the host OS |
-| Parties | `hagolua/party.lua` | ref/link resolution, `Enter`, `SendMsg` |
+| Parties | `hagolua/party.lua` | ref/link resolution, passcode, `Enter`, `Leave`, `SendMsg` |
 | Realtime | `hagolua/realtime.lua` | cproxy WebSocket: frame codec, join/leave, heartbeat |
 | Views | `hagolua/model.lua` | stable names over decoded rooms, messages, users |
 | Helpers | `hagolua/util.lua` | sequence ids, pacing, retry, percent decoding |
@@ -224,6 +224,10 @@ local header = hago.party.open_party(client, "https://…/d/abc123456") -- resol
 local room = hago.model.room(header)
 local message = hago.party.send(client, room.cid, "hello")
 ```
+
+A locked party takes a passcode: `hago.party.password(client, cid)` reads it
+with `Channel.GetCInfoDynamic`, and `open_party(..., { password = … })` forwards
+it to `Channel.Enter`.
 
 ```sh
 luajit tools/send_msg.lua --to <ref|link|cid> --text "hello"

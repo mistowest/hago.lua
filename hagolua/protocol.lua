@@ -50,6 +50,27 @@ M.RESPONSE = def("common.Response", function(m)
   m:add(1, "result", "message", { message = M.RESULT })
 end)
 
+-- common.Page -- pagination envelope used by member listings.
+M.PAGE = def("common.Page", function(m)
+  m:add(1, "snap", "bytes")
+  m:add(2, "offset", "int")
+  m:add(3, "limit", "int")
+  m:add(4, "total", "int")
+end)
+
+-- biz.ChannelMember -- one row of a member list.
+M.CHANNEL_MEMBER = def("biz.ChannelMember", function(m)
+  m:add(1, "uid", "int")
+  m:add(2, "role", "int")
+  m:add(3, "online", "bool")
+  m:add(9, "msg_receive_mode", "int")
+  m:add(10, "inviter", "int")
+  m:add(11, "source", "int")
+  m:add(12, "time", "int")
+  m:add(13, "remark", "string")
+  m:add(14, "title", "int")
+end)
+
 M.INNER_V2 = def("ikxd.cproxy.InnerV2", function(m)
   m:add(1, "header", "message", { message = M.HEADER })
   m:add(2, "uri", "int")
@@ -152,14 +173,53 @@ M.CCUTE_INFO = def("biz.CCuteInfo", function(m)
   m:add(2, "ovcid", "string")
 end)
 
+-- biz.CInfo -- a channel/party header. Only the fields a client needs.
+-- `password` (tag 22) is the plain party passcode; `GetCInfo` leaves it empty,
+-- `GetCInfoDynamic` fills it.
 M.CINFO = def("biz.CInfo", function(m)
   m:add(1, "cid", "string")
+  m:add(2, "pid", "string")
   m:add(3, "creator", "int")
   m:add(5, "name", "string")
   m:add(6, "bulletin", "string")
   m:add(11, "ccute_info", "message", { message = M.CCUTE_INFO })
   m:add(12, "channel_type", "int")
+  m:add(22, "password", "string")
+  m:add(31, "enter_mode", "int")
+  m:add(32, "join_mode", "int")
   m:add(43, "avatar", "string")
+  m:add(44, "version", "int")
+  m:add(70, "lock_enter_mode", "int")
+end)
+
+-- net.ihago.channel.srv.mgr.ShowInfo -- the creation/show card a party is
+-- opened with. The app builds it while creating a channel and forwards it in
+-- `EnterReq.show_info`; it repeats the gate fields (`enter_mode`,
+-- `lock_enter_mode`, `private_`) and the room identity.
+M.PLUGIN_INFO = def("biz.PluginInfo", function(m)
+  m:add(1, "type", "int")
+  m:add(2, "pid", "string")
+  m:add(3, "ver", "int")
+  m:add(4, "templ", "int")
+  m:add(10, "ctx", "string")
+  m:add(11, "ext", "string")
+end)
+
+M.SHOW_INFO = def("net.ihago.channel.srv.mgr.ShowInfo", function(m)
+  m:add(1, "show_type", "int")
+  m:add(2, "name", "string")
+  m:add(3, "plugin_info", "message", { message = M.PLUGIN_INFO })
+  m:add(4, "enter_mode", "int")
+  m:add(5, "channel_cid", "string")
+  m:add(6, "room_cid", "string")
+  m:add(7, "private_", "bool")
+  m:add(8, "lock_enter_mode", "int")
+  m:add(9, "password", "string")
+  m:add(10, "room_avatar", "string")
+  m:add(13, "seat_pattern", "int")
+  m:add(14, "new_seat_pattern", "int")
+  m:add(16, "not_show_in_public", "bool")
+  m:add(17, "is_dynamic_room_avatar", "bool")
 end)
 
 M.IMMSG_ITEM = def("biz.IMMsgItem", function(m)
@@ -175,8 +235,18 @@ M.IMMSG_ITEM = def("biz.IMMsgItem", function(m)
   m:add(14, "title", "int")
 end)
 
+-- net.ihago.channel.srv.mgr.GetCInfoReq -- channel header by canonical id.
+-- `selector` (tag 2) is a field mask: the server only fills the `CInfo` fields
+-- listed in it, and `password` (tag 22) is one of them.
 M.GET_CINFO_REQ = def("net.ihago.channel.srv.mgr.GetCInfoReq", function(m)
   m:add(1, "cid", "string")
+  m:add(2, "selector", "message", { message = M.CINFO })
+  m:add(3, "ret_top_online", "bool")
+  m:add(4, "ret_top_party_bg", "bool")
+  m:add(5, "return_roles", "bool")
+  m:add(6, "return_my_role", "bool")
+  m:add(7, "return_bgi_audit_active", "bool")
+  m:add(8, "return_mod_room_avatar", "bool")
 end)
 
 M.CHANNEL_INFO_RES = def("net.ihago.channel.srv.mgr.GetCInfoRes", function(m)
@@ -185,9 +255,87 @@ M.CHANNEL_INFO_RES = def("net.ihago.channel.srv.mgr.GetCInfoRes", function(m)
   m:add(16, "my_role", "int")
 end)
 
+-- net.ihago.channel.srv.mgr.GetCInfoDynamicReq -- channel header plus live
+-- counts. Unlike `GetCInfo`, it answers with `CInfo.password` filled in.
+M.GET_CINFO_DYNAMIC_REQ = def("net.ihago.channel.srv.mgr.GetCInfoDynamicReq", function(m)
+  m:add(1, "cid", "string")
+  m:add(2, "selector", "message", { message = M.CINFO })
+  m:add(3, "get_online", "bool")
+  m:add(4, "uids", "int", { repeated = true })
+end)
+
+M.GET_CINFO_DYNAMIC_RES = def("net.ihago.channel.srv.mgr.GetCInfoDynamicRes", function(m)
+  m:add(1, "result", "message", { message = M.RESULT })
+  m:add(10, "cinfo", "message", { message = M.CINFO })
+  m:add(11, "online", "int")
+  m:add(12, "uids", "int", { repeated = true })
+end)
+
+-- net.ihago.channel.srv.mgr.GetCInfoListReq -- channel headers by cid/pid or
+-- selector. This is what the app uses to fill a party list, and its `CInfo`
+-- entries also come back with `password` filled in.
+M.GET_CINFO_LIST_REQ = def("net.ihago.channel.srv.mgr.GetCInfoListReq", function(m)
+  m:add(1, "cid", "string")
+  m:add(2, "pid", "string")
+  m:add(3, "selector", "message", { message = M.CINFO })
+  m:add(4, "return_roles", "bool")
+end)
+
+M.GET_CINFO_LIST_RES = def("net.ihago.channel.srv.mgr.GetCInfoListRes", function(m)
+  m:add(1, "result", "message", { message = M.RESULT })
+  m:add(10, "cinfos", "message", { message = M.CINFO, repeated = true })
+  m:add(11, "dynamics", "bytes", { repeated = true })
+  m:add(13, "party_background", "bytes")
+end)
+
+-- net.ihago.channel.srv.mgr.GetUserJoinedReq -- channels a user has joined.
+M.GET_USER_JOINED_REQ = def("net.ihago.channel.srv.mgr.GetUserJoinedReq", function(m)
+  m:add(1, "selector", "message", { message = M.CINFO })
+  m:add(2, "uid", "int")
+  m:add(3, "return_roles", "bool")
+  m:add(4, "return_common_channels", "bool")
+  m:add(5, "sort_type", "int")
+end)
+
+M.GET_USER_JOINED_RES = def("net.ihago.channel.srv.mgr.GetUserJoinedRes", function(m)
+  m:add(1, "result", "message", { message = M.RESULT })
+  m:add(10, "cinfos", "message", { message = M.CINFO, repeated = true })
+  m:add(11, "channel_members", "bytes", { repeated = true })
+  m:add(12, "role_count", "int", { repeated = true })
+  m:add(13, "role_limit", "int", { repeated = true })
+  m:add(14, "is_video_anchor", "bool", { repeated = true })
+  m:add(15, "is_common_channels", "bool", { repeated = true })
+end)
+
 M.MY_JOINED_RES = def("net.ihago.channel.srv.mgr.GetMyJoinedRes", function(m)
   m:add(1, "result", "message", { message = M.RESULT })
   m:add(10, "cinfos", "message", { message = M.CINFO, repeated = true })
+end)
+
+-- biz.Vid -- a profile's short, user-facing id (`vid`). Accounts are addressed
+-- by their long `uid`; the app shows and searches by `vid`.
+M.VID = def("biz.Vid", function(m)
+  m:add(1, "vid", "int")
+end)
+
+-- biz.Uinfo -- a public profile. Only the identity fields matter here.
+M.UINFO = def("biz.Uinfo", function(m)
+  m:add(1, "uid", "int")
+  m:add(2, "vid", "int")
+  m:add(5, "avatar", "string")
+  m:add(7, "signature", "string")
+  m:add(10, "nickname", "string")
+end)
+
+-- net.ihago.uinfo.api.uinfo.GetUinfoByVidVer -- resolve `vid` to the profile.
+-- The server takes a list of `Vids` and answers with `Uinfos`.
+M.GET_UINFO_BY_VID_VER_REQ = def("net.ihago.uinfo.api.uinfo.GetUinfoByVidVerReq", function(m)
+  m:add(1, "vids", "message", { message = M.VID, repeated = true })
+end)
+
+M.GET_UINFO_BY_VID_VER_RES = def("net.ihago.uinfo.api.uinfo.GetUinfoByVidVerRes", function(m)
+  m:add(1, "vids", "message", { message = M.VID, repeated = true })
+  m:add(2, "uinfos", "message", { message = M.UINFO, repeated = true })
 end)
 
 M.CHANNEL_SEND_MSG_REQ = def("net.ihago.channel.srv.mgr.SendMsgReq", function(m)
@@ -217,18 +365,124 @@ M.GET_CINFO_BY_VCID_RES = def("net.ihago.channel.srv.mgr.GetCinfoByVCIDRes", fun
   m:add(10, "cinfo", "message", { message = M.CINFO })
 end)
 
+-- net.ihago.channel.srv.mgr.MobileDeviceSpec -- telemetry the app sends on Enter.
+M.MOBILE_DEVICE_SPEC = def("net.ihago.channel.srv.mgr.MobileDeviceSpec", function(m)
+  m:add(1, "model", "string")
+  m:add(2, "android_version", "string")
+  m:add(3, "cpu", "string")
+  m:add(4, "gpu", "string")
+  m:add(5, "ram_size_mb", "int")
+end)
+
+-- net.ihago.channel.srv.mgr.EnterExt -- generic key/value carried on Enter.
+M.ENTER_EXT = def("net.ihago.channel.srv.mgr.EnterExt", function(m)
+  m:add(1, "type", "int")
+  m:add(2, "payload", "string")
+end)
+
 M.CHANNEL_ENTER_REQ = def("net.ihago.channel.srv.mgr.EnterReq", function(m)
   m:add(1, "cid", "string")
   m:add(2, "source", "int")
+  m:add(3, "selector", "message", { message = M.CINFO })
   m:add(10, "password", "string")
   m:add(11, "enter_token", "string")
+  m:add(14, "device_spec", "message", { message = M.MOBILE_DEVICE_SPEC })
+  m:add(15, "game_id", "string")
   m:add(30, "rejoin", "bool")
+  m:add(34, "vip", "int")
+  m:add(36, "min_base", "bool")
+  m:add(38, "show_info", "message", { message = M.SHOW_INFO })
+  m:add(39, "exts", "message", { message = M.ENTER_EXT, repeated = true })
 end)
 
 M.CHANNEL_ENTER_RES = def("net.ihago.channel.srv.mgr.EnterRes", function(m)
   m:add(1, "result", "message", { message = M.RESULT })
   m:add(10, "cinfo", "message", { message = M.CINFO })
   m:add(13, "onlines", "int")
+end)
+
+-- net.ihago.channel.srv.mgr.JoinApplyReq -- ask to join a members-only channel.
+-- `ignore_approve` skips the owner's approval when the server allows it; the app
+-- leaves it unset, so a caller has to opt in.
+M.CHANNEL_JOIN_APPLY_REQ = def("net.ihago.channel.srv.mgr.JoinApplyReq", function(m)
+  m:add(1, "cid", "string")
+  m:add(2, "reason", "string")
+  m:add(8, "nick", "string")
+  m:add(9, "avatar", "string")
+  m:add(10, "source", "string")
+  m:add(11, "ignore_approve", "bool")
+  m:add(12, "invite_id", "string")
+end)
+
+M.CHANNEL_JOIN_APPLY_RES = def("net.ihago.channel.srv.mgr.JoinApplyRes", function(m)
+  m:add(1, "result", "message", { message = M.RESULT })
+  m:add(10, "apply_id", "string")
+  m:add(11, "member", "bytes")
+  m:add(20, "current_join_pay_level", "int")
+  m:add(21, "current_join_active_time", "int")
+  m:add(22, "leave_family_froze", "int")
+  m:add(23, "family_froze_setting", "int")
+  m:add(24, "current_join_active_days", "int")
+  m:add(25, "current_join_mic_average_time", "int")
+end)
+
+-- net.ihago.channel.srv.mgr.GetEnterTokenReq -- mint a token for `Enter`.
+M.CHANNEL_GET_ENTER_TOKEN_REQ = def("net.ihago.channel.srv.mgr.GetEnterTokenReq", function(m)
+  m:add(1, "cid", "string")
+end)
+
+M.CHANNEL_GET_ENTER_TOKEN_RES = def("net.ihago.channel.srv.mgr.GetEnterTokenRes", function(m)
+  m:add(1, "result", "message", { message = M.RESULT })
+  m:add(10, "enter_token", "string")
+end)
+
+-- net.ihago.channel.srv.mgr.GetInviteIDReq -- the invite id the owner hands out
+-- for `invitee_uid`. The app calls it from the friend-invite sheet.
+M.CHANNEL_GET_INVITE_ID_REQ = def("net.ihago.channel.srv.mgr.GetInviteIDReq", function(m)
+  m:add(1, "cid", "string")
+  m:add(2, "invitee_uid", "int")
+end)
+
+M.CHANNEL_GET_INVITE_ID_RES = def("net.ihago.channel.srv.mgr.GetInviteIDRes", function(m)
+  m:add(1, "result", "message", { message = M.RESULT })
+  m:add(10, "invite_id", "string")
+end)
+
+-- net.ihago.official.srv.group.GetGroupInfoByGidReq -- group header by group id.
+-- The app's party crawler passes the party `cid` as `group_id`.
+M.GROUP_GET_INFO_BY_GID_REQ = def("net.ihago.official.srv.group.GetGroupInfoByGidReq", function(m)
+  m:add(1, "group_id", "string")
+end)
+
+M.GROUP_GET_INFO_BY_GID_RES = def("net.ihago.official.srv.group.GetGroupInfoByGidRes", function(m)
+  m:add(1, "result", "message", { message = M.RESULT })
+  m:add(13, "theme_id", "string")
+  m:add(14, "theme_name", "string")
+  m:add(18, "bg_url", "string")
+  m:add(19, "top_bg", "string")
+  m:add(20, "bottom_bg", "string")
+  m:add(21, "avatar", "string")
+end)
+
+-- net.ihago.official.srv.group.JoinGroupReq -- join the group behind a party.
+M.GROUP_JOIN_REQ = def("net.ihago.official.srv.group.JoinGroupReq", function(m)
+  m:add(1, "group_id", "string")
+end)
+
+M.GROUP_JOIN_RES = def("net.ihago.official.srv.group.JoinGroupRes", function(m)
+  m:add(1, "result", "message", { message = M.RESULT })
+end)
+
+-- net.ihago.channel.srv.mgr.LeaveReq -- leave a channel the account entered.
+M.CHANNEL_LEAVE_REQ = def("net.ihago.channel.srv.mgr.LeaveReq", function(m)
+  m:add(1, "cid", "string")
+  m:add(2, "min_base", "bool")
+end)
+
+M.CHANNEL_LEAVE_RES = def("net.ihago.channel.srv.mgr.LeaveRes", function(m)
+  m:add(1, "result", "message", { message = M.RESULT })
+  m:add(10, "join_count", "int")
+  m:add(11, "show_time", "int")
 end)
 
 M.GROUP_SEND_MSG_REQ = def("net.ihago.im.srv.limited.SendMsgReq", function(m)

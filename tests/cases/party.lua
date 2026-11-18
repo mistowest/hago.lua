@@ -5,6 +5,7 @@ local party = hago.party
 local protocol = hago.protocol
 
 local CID = "C_1234_V2_br_5678_br"
+local CID_V1 = "C_1234_V1_br_5678_br"
 
 --- Reply object with the same `:decode` the real one has.
 local function reply_for(spec, values)
@@ -69,8 +70,11 @@ end
 return {
   ["canonical ids are recognised"] = function(t)
     t.equal(party.is_cid(CID), true)
+    t.equal(party.is_cid(CID_V1), true)
     t.equal(party.is_cid("C_1_V2"), false)
+    t.equal(party.is_cid("C_123_V3"), false)
     t.equal(party.is_cid("abc123"), false)
+    t.equal(party.is_cid("https://example.invalid/d/abc123"), false)
     t.equal(party.is_cid(""), false)
     t.equal(party.is_cid(nil), false)
   end,
@@ -219,5 +223,140 @@ return {
     t.equal(header.cid, CID)
     t.equal(header.enter, nil)
     t.equal(#client.calls, 1)
+  end,
+
+  ["CInfo carries the password on tag 22"] = function(t)
+    local body = protocol.encode(protocol.CINFO, { cid = CID, password = "1234" })
+    t.ok(body:find(string.char(0xB2, 0x01, 0x04) .. "1234", 1, true) ~= nil,
+      "tag 22 length-delimited")
+    t.equal(protocol.decode(protocol.CINFO, body).password, "1234")
+  end,
+
+  ["GetCInfoDynamic asks for the header and the online count"] = function(t)
+    local body = protocol.encode(protocol.GET_CINFO_DYNAMIC_REQ,
+      { cid = CID, get_online = true })
+    t.same(protocol.decode(protocol.GET_CINFO_DYNAMIC_REQ, body),
+      { cid = CID, get_online = true })
+  end,
+
+  ["GetCInfoDynamic decodes the password and the online count"] = function(t)
+    local cinfo = protocol.encode(protocol.CINFO, { cid = CID, password = "1234" })
+    local body = protocol.encode(protocol.GET_CINFO_DYNAMIC_RES, {
+      result = { magic = protocol.MAGIC },
+      cinfo = cinfo,
+      online = 5,
+    })
+    local decoded = protocol.decode(protocol.GET_CINFO_DYNAMIC_RES, body)
+    t.equal(decoded.cinfo.password, "1234")
+    t.equal(decoded.online, 5)
+  end,
+
+  ["password reads GetCInfoDynamic"] = function(t)
+    local client = client_with({
+      ["channel.srv.mgr.get_c_info_dynamic"] = function(body)
+        local req = protocol.decode(protocol.GET_CINFO_DYNAMIC_REQ, body)
+        t.equal(req.cid, CID)
+        t.equal(req.get_online, true)
+        return reply_for(protocol.GET_CINFO_DYNAMIC_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+          cinfo = { cid = CID, password = "1234" },
+          online = 5,
+        })
+      end,
+    })
+    t.equal(party.password(client, CID), "1234")
+    t.equal(party.dynamic_cinfo(client, CID).online, 5)
+  end,
+
+  ["an open party has no password"] = function(t)
+    local client = client_with({
+      ["channel.srv.mgr.get_c_info_dynamic"] = function()
+        return reply_for(protocol.GET_CINFO_DYNAMIC_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+          cinfo = { cid = CID },
+        })
+      end,
+    })
+    t.equal(party.password(client, CID), nil)
+  end,
+
+  ["joined carries the uid and decodes the cinfos"] = function(t)
+    local client = client_with({
+      ["channel.srv.mgr.get_user_joined"] = function(body)
+        local req = protocol.decode(protocol.GET_USER_JOINED_REQ, body)
+        t.equal(req.uid, 42)
+        t.equal(req.return_roles, true)
+        t.equal(req.return_common_channels, true)
+        return reply_for(protocol.GET_USER_JOINED_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+          cinfos = { { cid = CID, name = "party" } },
+        })
+      end,
+    })
+    local cinfos = party.joined(client, "42")
+    t.equal(cinfos[1].cid, CID)
+  end,
+
+  ["leave sends the cid and min_base"] = function(t)
+    local client = client_with({
+      ["channel.srv.mgr.leave"] = function(body)
+        local req = protocol.decode(protocol.CHANNEL_LEAVE_REQ, body)
+        t.equal(req.cid, CID)
+        t.equal(req.min_base, true)
+        return reply_for(protocol.CHANNEL_LEAVE_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+          join_count = 2,
+        })
+      end,
+    })
+    t.equal(party.leave(client, CID, { min_base = true }).join_count, 2)
+    local req = protocol.decode(protocol.CHANNEL_LEAVE_REQ, client.calls[1].body)
+    t.equal(req.cid, CID)
+  end,
+
+  ["uid_from_vid decodes the uid for a vid"] = function(t)
+    local client = client_with({
+      ["uinfo.api.uinfo.get_uinfo_by_vid_ver"] = function(body)
+        local req = protocol.decode(protocol.GET_UINFO_BY_VID_VER_REQ, body)
+        t.equal(req.vids[1].vid, 7)
+        return reply_for(protocol.GET_UINFO_BY_VID_VER_RES, {
+          uinfos = { { uid = 17200000000, vid = 7, nickname = "Test" } },
+        })
+      end,
+    })
+    t.equal(party.uid_from_vid(client, 7), 17200000000)
+    t.equal(party.uid_from_vid(client, "7"), 17200000000)
+  end,
+
+  ["uid_from_vid returns nothing for an unknown vid"] = function(t)
+    local client = client_with({
+      ["uinfo.api.uinfo.get_uinfo_by_vid_ver"] = function()
+        return reply_for(protocol.GET_UINFO_BY_VID_VER_RES, { uinfos = {} })
+      end,
+    })
+    t.equal(party.uid_from_vid(client, 7), nil)
+  end,
+
+  ["open_party forwards a password to Enter"] = function(t)
+    local client = client_with({
+      ["channel.srv.mgr.get_c_info"] = function()
+        return reply_for(protocol.CHANNEL_INFO_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+          cinfo = { cid = CID, password = "1234" },
+        })
+      end,
+      ["channel.srv.mgr.enter"] = function(body)
+        local req = protocol.decode(protocol.CHANNEL_ENTER_REQ, body)
+        t.equal(req.cid, CID)
+        t.equal(req.password, "1234")
+        return reply_for(protocol.CHANNEL_ENTER_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+          cinfo = { cid = CID },
+        })
+      end,
+    })
+    local header = party.open_party(client, CID, { password = "1234" })
+    t.equal(header.cid, CID)
+    t.ok(header.enter ~= nil, "enter result")
   end,
 }
