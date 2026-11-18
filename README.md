@@ -212,7 +212,8 @@ with `20453` when it comes from another client — pass `--access-token`.
 
 Read [docs/session.md](docs/session.md) for the two sessions and their renewal,
 [docs/login.md](docs/login.md) for the signatures and error codes, and
-[docs/protocol.md](docs/protocol.md) for the wire format.
+[docs/protocol.md](docs/protocol.md) for the wire format. The full list of
+pages is in [docs/README.md](docs/README.md).
 
 ## Parties
 
@@ -398,15 +399,27 @@ tools/login.lua              login CLI
 tools/session.lua            show/check the saved session
 tools/realtime.lua           watch the realtime channel of a party
 tools/send_msg.lua           party message CLI
+tools/party_info.lua         party card CLI (cid or ref, with the people online)
+tools/seats.lua              seat map CLI (list, probe a blocked/open seat)
 tools/level_rewards.lua      level task list/claim CLI
 examples/                    runnable hello, send-to-party and realtime scripts
 tests/                       self-contained test runner and cases
-docs/                        core, protocol, login/session, party, level rewards and realtime notes
+docs/                        protocol, login/session, party (card and seats), coverage and the rest
 ```
 
 The Lua modules are nested under `hagolua/` rather than `lua/`, so the
 repository root *is* the module root: no path juggling, and the native library
 sits next to the code that loads it.
+
+## Documentation
+
+- [Index](docs/README.md) — every page in one place
+- [Wire protocol](docs/protocol.md) — dispatch, headers, `Result`, errors
+- [Login](docs/login.md) and [two sessions](docs/session.md)
+- [Parties](docs/party.md) — ref/`cid`, card, people and seats
+- [Realtime](docs/realtime.md) — `/ikxd_cproxy` and `InnerV2`
+- [Decompiled-code coverage](docs/coverage.md) — what was read in the app, where,
+  and what is still missing
 
 ## Status
 

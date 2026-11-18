@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Docs: `docs/README.md` now indexes every page, and `docs/coverage.md`
+  records, per capability, the route, the path in the decompiled tree, where
+  the evidence lives and whether it is proven, read, discarded or not tested.
+  The table that lived in `docs/party.md` moved there, so the coverage page is
+  the single place to answer "what was read and what is missing".
 - Parties: `party.seats` reads the seat map from `Channel.GetStatus` and splits
   it into `available`, `blocked` and `occupied`; `party.seat_rows` is the
   per-seat view and `party.take_seat` tries `Channel.Sitdown` without raising,

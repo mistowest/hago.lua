@@ -49,23 +49,12 @@ replace the passcode.
 
 ## Where each answer comes from
 
-Paths are relative to the decompiled `sources/` tree. **proven** is a real call
-that answered; **read** is code that was read but not exercised.
-
-| Capability | Route | Path in the app | Status |
-| --- | --- | --- | --- |
-| resolve ref | `Channel.GetCinfoByVCID` | generated route table + `channel/srv/mgr` | **proven** |
-| enter | `Channel.Enter` | channel service | **proven** |
-| card | `Channel.GetCInfo` / `GetCInfoDynamic` | `biz.CInfo`, `biz.CCuteInfo`, `biz.Tag` | **proven** |
-| people online | `Channel.GetOnlines` / `GetMembers` / `Uinfo.GetUinfoByVer` | `biz.ChannelMember`, `biz.UserInfo` | **proven** |
-| seat map | `Channel.GetStatus` | `channel/base/k0.java` (bitmask), `biz.SeatUser` | **proven** |
-| sit | `Channel.Sitdown` | `channel/service/seat/c.java` `ia()` | **proven** |
-| change seat | `Channel.ChangeSeat` | `channel/service/seat/c.java` `A0()` | **proven** |
-| stand | `Channel.Standup` | `channel/service/seat/c.java` `V1()` / `Q1()` | **proven** |
-| seat errors | — | `net/ihago/channel/srv/mgr/ECode.java` | **read** |
-| lock / freeze seat | `Channel.LockSeat` / `FreezeSeat` | `channel/service/seat/c.java` `u2()` | **read** |
-| dedicated seat list | `Channel.GetChannelSeats` | — | **discarded** (`1004 only server`) |
-| official group | `official.srv.group.GetGroupInfoByGid` | — | **discarded** (HTTP 404) |
+The route, the path in the decompiled tree and the status of every party
+capability are in [the coverage page](coverage.md). Short version: the ref
+lookup, `Enter`, card, people online and all three seat calls are **proven**
+against the live server; `LockSeat`/`FreezeSeat` were **read** only; the
+dedicated seat list (`GetChannelSeats`) and the official group route are
+**discarded**, with the server's answer recorded there.
 
 ## References
 
