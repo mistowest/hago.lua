@@ -19,6 +19,34 @@ answers with `CInfo.password` (`tag 22`) in the clear, so `party.password` reads
 the passcode without entering and without spending `Channel.Enter` attempts,
 which are rate limited.
 
+The app itself never asks for that passcode: it reads the field from the header
+and forwards it to `EnterReq`. `biz.CInfo` declares `password` at tag 22,
+`GetCInfoDynamicRes` carries the whole `CInfo` at field 10 and the request needs
+only the `cid` — `selector` is optional. `Channel.GetCinfoByVCID` also fills the
+field, so a share link alone is enough to read the code.
+
+A/B against the live server, with an account that is **not** a member of the
+party:
+
+| Call | Relevant reply |
+| --- | --- |
+| `Channel.GetCInfo` without a selector | `{cid, name}` |
+| `Channel.GetCInfo` with `selector.password` | `{cid, name}` |
+| `Channel.GetCInfoList` with the same selectors | `{cid, name}` |
+| `Channel.GetCInfoDynamic` | `{cid, name, password}` |
+| `Channel.GetCinfoByVCID` | `{cid, name, password}` |
+| `Channel.GetUserJoined` | the account's channels, no passcode |
+
+`Channel.Enter` with the code read this way answers `result.magic` instead of
+`1102`, which confirms it. Reading does not spend an `Enter` attempt and does
+not touch the rate limiter; entering is still a separate, limited call.
+
+If the product wants to hide the passcode, the fix belongs on the server: fill
+`password` only when the caller's relation to the channel justifies it, or
+replace the value with a short-lived entry token validated on `Enter`. `EnterReq`
+already has `enter_token` (tag 11), but it is a different flow and does not
+replace the passcode.
+
 ## References
 
 `hagolua.party` accepts three spellings and normalizes them itself:

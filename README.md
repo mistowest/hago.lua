@@ -227,7 +227,9 @@ local message = hago.party.send(client, room.cid, "hello")
 
 A locked party takes a passcode: `hago.party.password(client, cid)` reads it
 with `Channel.GetCInfoDynamic`, and `open_party(..., { password = … })` forwards
-it to `Channel.Enter`.
+it to `Channel.Enter`. `party.joined` lists the channels the account entered,
+`party.leave` leaves one and `party.uid_from_vid` resolves a profile's short
+`vid`.
 
 ```sh
 luajit tools/send_msg.lua --to <ref|link|cid> --text "hello"
