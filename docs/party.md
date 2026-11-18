@@ -47,6 +47,26 @@ replace the value with a short-lived entry token validated on `Enter`. `EnterReq
 already has `enter_token` (tag 11), but it is a different flow and does not
 replace the passcode.
 
+## Where each answer comes from
+
+Paths are relative to the decompiled `sources/` tree. **proven** is a real call
+that answered; **read** is code that was read but not exercised.
+
+| Capability | Route | Path in the app | Status |
+| --- | --- | --- | --- |
+| resolve ref | `Channel.GetCinfoByVCID` | generated route table + `channel/srv/mgr` | **proven** |
+| enter | `Channel.Enter` | channel service | **proven** |
+| card | `Channel.GetCInfo` / `GetCInfoDynamic` | `biz.CInfo`, `biz.CCuteInfo`, `biz.Tag` | **proven** |
+| people online | `Channel.GetOnlines` / `GetMembers` / `Uinfo.GetUinfoByVer` | `biz.ChannelMember`, `biz.UserInfo` | **proven** |
+| seat map | `Channel.GetStatus` | `channel/base/k0.java` (bitmask), `biz.SeatUser` | **proven** |
+| sit | `Channel.Sitdown` | `channel/service/seat/c.java` `ia()` | **proven** |
+| change seat | `Channel.ChangeSeat` | `channel/service/seat/c.java` `A0()` | **proven** |
+| stand | `Channel.Standup` | `channel/service/seat/c.java` `V1()` / `Q1()` | **proven** |
+| seat errors | — | `net/ihago/channel/srv/mgr/ECode.java` | **read** |
+| lock / freeze seat | `Channel.LockSeat` / `FreezeSeat` | `channel/service/seat/c.java` `u2()` | **read** |
+| dedicated seat list | `Channel.GetChannelSeats` | — | **discarded** (`1004 only server`) |
+| official group | `official.srv.group.GetGroupInfoByGid` | — | **discarded** (HTTP 404) |
+
 ## References
 
 `hagolua.party` accepts three spellings and normalizes them itself:
@@ -159,8 +179,88 @@ back to the number of uids returned by `GetOnlines`.
 | `party.profile(client, uid)` | profile for one uid, or `{}` when unknown |
 | `party.member_rows(client, cid, uids)` | roles by uid (`GetMembers`) |
 | `party.users(client, cid)` | online people with profile, role and seat |
+| `party.seat_rows(client, cid)` | raw seats: `seat`, `uid`, flags, `locked`, `occupied` |
+| `party.seats(client, cid)` | map split into `available`, `blocked` and `occupied` |
+| `party.sit(client, cid, seat)` | `Channel.Sitdown`; raises on refusal |
+| `party.take_seat(client, cid, seat)` | tries to sit, returns `ok`/`code`/`error` |
+| `party.stand(client, cid)` | `Channel.Standup` (cid only) |
 | `party.joined(client, uid)` | channels the account joined (`CInfo` list) |
 | `party.uid_from_vid(client, vid)` | the `uid` behind a profile's short `vid` |
+
+## Mic seats
+
+`party.seats(client, cid)` reads `Channel.GetStatus` and classifies every seat.
+`uid` is who sits there; `status` is a **bitmask**, not the `biz.SeatStatus`
+enum (`status` absent on the wire is `0`, which means open):
+
+| Bit | `party.SEAT_FLAGS` | Meaning |
+| --- | --- | --- |
+| 1 | `locked` | the owner blocked the seat |
+| 2 | `game_ready` | ready for a game |
+| 4 | `mic_off` | mic closed |
+| 8 | `mic_forbidden` | mic forbidden |
+| 64 | `frozen` | seat frozen |
+
+```lua
+local data = hago.party.seats(client, "<cid>")
+print(data.total)                          -- seats in the map
+print(table.concat(data.available, ","))   -- nobody there, no lock bit
+print(table.concat(data.blocked, ","))     -- nobody there, lock bit set
+for _, row in ipairs(data.occupied) do     -- someone there
+  print(row.seat, row.uid, row.nickname, row.vid, row.flag_names)
+end
+```
+
+`party.seat_rows` is the per-seat view behind it: `seat`, `uid`, `flags`,
+`flag_names`, `locked`, `frozen`, `occupied`. `party.seats` adds the profile
+(`nickname`, `vid`) of every occupied seat through `GetUinfoByVer`.
+
+Sitting is `Channel.Sitdown`, not `ChangeSeat` — the latter only moves an
+account that is already seated:
+
+```lua
+local outcome = hago.party.take_seat(client, "<cid>", 3)  -- never raises
+if outcome.ok then
+  print("granted", outcome.seat)
+else
+  print("refused", outcome.code, outcome.error)  -- e.g. 1500 SEAT_LOCKED
+end
+
+hago.party.sit(client, "<cid>", 3)   -- the raw call; raises on refusal
+hago.party.stand(client, "<cid>")    -- Channel.Standup, cid only
+```
+
+`party.take_seat` turns the `ECode` into `code` + `error`. The names in
+`party.SEAT_ERRORS` come from the app's `net.ihago.channel.srv.mgr.ECode`:
+
+| Code | Name | When |
+| --- | --- | --- |
+| `1500` | `SEAT_LOCKED` | the seat carries the lock bit |
+| `1501` | `SIT_DOWN_BUSY` | the server is already placing this account |
+| `1502` | `SEAT_FULL` | no room / all seats taken |
+| `1504` | `NOT_ON_SEAT` | `ChangeSeat` for an account that is not seated |
+| `1505` | `OTHER_PEOPLE_ON_SEAT` | the seat is taken |
+| `1506` | `ON_OTHER_SEAT` | the account is already on another seat |
+| `1003` | `NO_PERMIT` | `Standup` with a `uid` that is not yours |
+| `1004` | `NO_ARROW` | the route is not for the client (e.g. `GetChannelSeats`) |
+
+`Standup` carries `cid` and an optional `uid`. The app sends `uid` only when the
+owner removes another account; a guest sending a foreign `uid` gets `1003`, and
+omitting it leaves the caller's own seat.
+
+From the shell:
+
+```sh
+luajit tools/seats.lua --ref <cid|ref|link>        # lists and probes both cases
+luajit tools/seats.lua --ref <ref> --seat 3        # tries one specific seat
+luajit tools/seats.lua --ref <ref> --auto          # takes the first open seat
+luajit tools/seats.lua --ref <ref> --no-test       # only lists the map
+```
+
+Without `--seat`/`--auto` the tool probes a blocked seat first (expecting
+`1500`), then an open one (expecting to sit), checking the result on
+`GetStatus` and standing up afterwards unless `--keep` is passed. It exits `2`
+when a probe does not match the expected outcome.
 
 ## From the shell
 

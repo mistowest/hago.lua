@@ -510,4 +510,125 @@ return {
     t.equal(users[2].role_name, "member")
     t.equal(users[2].seat, 1)
   end,
+
+  ["seats partitions the map into open, blocked and occupied"] = function(t)
+    local client = client_with({
+      ["channel.srv.mgr.get_status"] = function()
+        return reply_for(protocol.GET_STATUS_RES, {
+          status = { {
+            cid = ROOM_CID,
+            owner = 555,
+            seat_users = {
+              { seat = 1, uid = 777 },
+              { seat = 2, status = 1 },
+              { seat = 3 },
+              { seat = 4, status = 65 },
+            },
+          } },
+        })
+      end,
+      ["uinfo.api.uinfo.get_uinfo_by_ver"] = function()
+        return reply_for(protocol.GET_UINFO_BY_VER_RES, {
+          infos = { { uid = 777, vid = 22, nickname = "Speaker" } },
+        })
+      end,
+    })
+    local data = party.seats(client, ROOM_CID)
+    t.equal(data.total, 4)
+    t.equal(#data.available, 1)
+    t.equal(data.available[1], 3)
+    t.equal(#data.blocked, 2)
+    t.equal(data.blocked[1], 2)
+    t.equal(data.blocked[2], 4)
+    t.equal(#data.occupied, 1)
+    t.equal(data.occupied[1].seat, 1)
+    t.equal(data.occupied[1].uid, 777)
+    t.equal(data.occupied[1].nickname, "Speaker")
+    t.equal(data.occupied[1].vid, 22)
+
+    local rows = party.seat_rows(client, ROOM_CID)
+    t.equal(#rows[3].flag_names, 0)
+    t.equal(rows[4].flag_names[1], "locked")
+    t.equal(rows[4].flag_names[2], "frozen")
+    t.equal(rows[4].locked, true)
+    t.equal(rows[4].frozen, true)
+  end,
+
+  ["seat_rows marks a locked seat and an open one"] = function(t)
+    local client = client_with({
+      ["channel.srv.mgr.get_status"] = function()
+        return reply_for(protocol.GET_STATUS_RES, {
+          status = { { seat_users = {
+            { seat = 1, status = 1 },
+            { seat = 2 },
+          } } },
+        })
+      end,
+    })
+    local rows = party.seat_rows(client, ROOM_CID)
+    t.equal(rows[1].locked, true)
+    t.equal(rows[1].occupied, false)
+    t.equal(rows[2].locked, false)
+    t.equal(rows[2].occupied, false)
+  end,
+
+  ["sit sends the cid and the seat"] = function(t)
+    local seen
+    local client = client_with({
+      ["channel.srv.mgr.sitdown"] = function(body)
+        seen = protocol.decode(protocol.SITDOWN_REQ, body)
+        return reply_for(protocol.SITDOWN_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+          seat = 5,
+        })
+      end,
+    })
+    local decoded = party.sit(client, ROOM_CID, 5)
+    t.equal(seen.cid, ROOM_CID)
+    t.equal(seen.seat, 5)
+    t.equal(decoded.seat, 5)
+  end,
+
+  ["take_seat reports a locked seat instead of raising"] = function(t)
+    local client = client_with({
+      ["channel.srv.mgr.sitdown"] = function()
+        error({ kind = "api", code = 1500, message = "" }, 0)
+      end,
+    })
+    local outcome = party.take_seat(client, ROOM_CID, 2)
+    t.equal(outcome.ok, false)
+    t.equal(outcome.seat, 2)
+    t.equal(outcome.code, 1500)
+    t.equal(outcome.error, "SEAT_LOCKED")
+  end,
+
+  ["take_seat reports the seat the server granted"] = function(t)
+    local client = client_with({
+      ["channel.srv.mgr.sitdown"] = function()
+        return reply_for(protocol.SITDOWN_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+          seat = 5,
+        })
+      end,
+    })
+    local outcome = party.take_seat(client, ROOM_CID, 5)
+    t.equal(outcome.ok, true)
+    t.equal(outcome.seat, 5)
+    t.equal(outcome.code, nil)
+  end,
+
+  ["stand sends only the cid"] = function(t)
+    local seen
+    local client = client_with({
+      ["channel.srv.mgr.standup"] = function(body)
+        seen = protocol.decode(protocol.STANDUP_REQ, body)
+        return reply_for(protocol.STANDUP_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+        })
+      end,
+    })
+    party.stand(client, ROOM_CID)
+    t.equal(seen.cid, ROOM_CID)
+    t.equal(seen.uid, nil)
+  end,
 }

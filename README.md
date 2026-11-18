@@ -258,6 +258,37 @@ luajit tools/party_info.lua <cid|ref> --json
 luajit tools/send_msg.lua --to <ref|link|cid> --text "hello"
 ```
 
+### Mic seats
+
+`party.seats` reads the seat map from `Channel.GetStatus` and splits it into
+seats **open** to anyone and seats **blocked** by the owner. The `status` field
+of a seat is not the `biz.SeatStatus` enum: it is a bitmask — `1` locks, `2`
+marks game-ready, `4`/`8` close the mic and `64` freezes it:
+
+```lua
+local data = hago.party.seats(client, "<cid>")
+print(data.total, table.concat(data.available, ","), table.concat(data.blocked, ","))
+for _, row in ipairs(data.occupied) do
+  print(row.seat, row.uid, row.nickname, row.vid)
+end
+
+local outcome = hago.party.take_seat(client, "<cid>", 3)  -- Channel.Sitdown
+print(outcome.ok, outcome.code, outcome.error)
+hago.party.stand(client, "<cid>")                          -- Channel.Standup, cid only
+```
+
+A locked seat answers `1500 SEAT_LOCKED` and the map does not change; an open
+one returns the granted number in `SitdownRes.seat`. Moving between seats is a
+different RPC (`Channel.ChangeSeat`): for an account that is not seated it
+answers `1504 NOT_ON_SEAT`. Leaving uses `Channel.Standup` without `uid` — with
+a `uid` it is the owner removing someone, and a guest gets `1003 NO_PERMIT`.
+
+```sh
+luajit tools/seats.lua --ref <cid|ref|link>        # lists and probes both cases
+luajit tools/seats.lua --ref <ref> --seat 3        # tries one specific seat
+luajit tools/seats.lua --ref <ref> --auto          # takes the first open seat
+```
+
 See [docs/party.md](docs/party.md) for the reference formats, the typed views
 and the pacing helpers.
 

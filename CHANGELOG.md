@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Parties: `party.seats` reads the seat map from `Channel.GetStatus` and splits
+  it into `available`, `blocked` and `occupied`; `party.seat_rows` is the
+  per-seat view and `party.take_seat` tries `Channel.Sitdown` without raising,
+  returning `ok`, `code` and the error name. `party.sit` and `party.stand` are
+  the raw calls. The seat `status` field is a bitmask in the app
+  (`com/yy/hiyo/channel/base/k0`), not the `biz.SeatStatus` enum: `1` locks,
+  `2` marks game-ready, `4`/`8` close the mic, `64` freezes; absent means open.
+  `tools/seats.lua` lists the map, probes a blocked seat (expects `1500`) and
+  then an open one, checks the result on `GetStatus` and stands up; `--seat N`
+  tries one number, `--auto` takes the first open one. Verified live: `Sitdown`
+  on a locked seat answered `1500 SEAT_LOCKED` with the map unchanged, on the
+  open seat it answered `0` with `res.seat` and the next `GetStatus` showed the
+  uid; `ChangeSeat` answered `1500` on the locked seat and `1504 NOT_ON_SEAT`
+  on the open one; `Standup` with a foreign `uid` answered `1003 NO_PERMIT`,
+  without it `0`; `GetChannelSeats` answered `1004 only server`.
 - Parties: `party.info` takes a canonical `cid` or the short ref and returns
   the header (`cid`, `vcid`, name, `creator`, `owner`, `channel_type`), the
   passcode, `online`, `is_private`, `tags`/`groups` and the relationships — the

@@ -18,6 +18,8 @@
 -- through for a channel the account has entered, even when the party does not
 -- show up in `GetMyJoined` (that only lists parties the account joined).
 
+local bit = require("bit")
+
 local core = require("hagolua.core")
 local model = require("hagolua.model")
 local protocol = require("hagolua.protocol")
@@ -311,6 +313,164 @@ end
 function M.users(client, cid, opts)
   opts = opts or {}
   return people(client, cid, M.status(client, cid), opts.limit or 100)
+end
+
+-- `biz.SeatUser.status` is a bitmask in the app (`channel/base/k0`), not the
+-- `biz.SeatStatus` enum: bit 1 locks the seat, 2 marks it game-ready, 4 and 8
+-- close the mic and 64 freezes it.
+M.SEAT_FLAGS = {
+  [1] = "locked",
+  [2] = "game_ready",
+  [4] = "mic_off",
+  [8] = "mic_forbidden",
+  [64] = "frozen",
+}
+
+-- The codes the seat calls answer with, named as in the app's
+-- `net.ihago.channel.srv.mgr.ECode`.
+M.SEAT_ERRORS = {
+  [1000] = "RATELIMIT",
+  [1001] = "CHANNEL_BANNED",
+  [1002] = "CHANNEL_NOT_EXISTS",
+  [1003] = "NO_PERMIT",
+  [1004] = "NO_ARROW",
+  [1500] = "SEAT_LOCKED",
+  [1501] = "SIT_DOWN_BUSY",
+  [1502] = "SEAT_FULL",
+  [1505] = "OTHER_PEOPLE_ON_SEAT",
+  [1506] = "ON_OTHER_SEAT",
+  [1508] = "PICKME_NOT_QUEUE_SEAT",
+}
+
+local function seat_flag_names(flag)
+  local out = {}
+  for _, bit_value in ipairs({ 1, 2, 4, 8, 64 }) do
+    if bit.band(flag, bit_value) ~= 0 then
+      out[#out + 1] = M.SEAT_FLAGS[bit_value]
+    end
+  end
+  return out
+end
+
+--- Every seat of a channel, in seat order, with its lock and mic flags.
+---
+--- Reads `Channel.GetStatus`: each `SeatUser` carries `seat`, `uid` (empty when
+--- nobody is on it) and `status`, the bitmask the app reads. A seat with the
+--- lock bit is blocked; one with no uid and no lock bit is open for anyone.
+function M.seat_rows(client, cid)
+  local live = M.status(client, cid)
+  local rows = {}
+  for _, raw in ipairs(live.seat_users or {}) do
+    if raw.seat and raw.seat ~= 0 then
+      local flag = raw.status or 0
+      local uid = raw.uid or 0
+      rows[#rows + 1] = {
+        seat = raw.seat,
+        uid = uid ~= 0 and uid or nil,
+        flags = flag,
+        flag_names = seat_flag_names(flag),
+        locked = bit.band(flag, 1) ~= 0,
+        frozen = bit.band(flag, 64) ~= 0,
+        occupied = uid ~= 0,
+      }
+    end
+  end
+  table.sort(rows, function(left, right)
+    return left.seat < right.seat
+  end)
+  return rows
+end
+
+--- Describe the seats of a channel: total, open, blocked and occupied.
+---
+--- `available` lists the numbers anyone can take, `blocked` the numbers the
+--- owner locked, and `occupied` the seats in use, each with the `vid` and
+--- `nickname` of the account on it (from `GetUinfoByVer`).
+function M.seats(client, cid, opts)
+  opts = opts or {}
+  local rows = M.seat_rows(client, cid)
+
+  local uids = {}
+  for _, row in ipairs(rows) do
+    if row.uid then
+      uids[#uids + 1] = row.uid
+    end
+  end
+  local known = {}
+  if opts.profiles ~= false and #uids > 0 then
+    known = M.profiles(client, uids)
+  end
+
+  local available, blocked, occupied = {}, {}, {}
+  for _, row in ipairs(rows) do
+    if row.occupied then
+      local profile = known[row.uid] or {}
+      row.vid = profile.vid
+      row.nickname = profile.nickname
+      occupied[#occupied + 1] = row
+    elseif row.locked then
+      blocked[#blocked + 1] = row.seat
+    else
+      available[#available + 1] = row.seat
+    end
+  end
+
+  return {
+    cid = cid,
+    total = #rows,
+    seats = rows,
+    available = available,
+    blocked = blocked,
+    occupied = occupied,
+  }
+end
+
+--- Take `seat` (`Channel.Sitdown`); raises when the server refuses.
+function M.sit(client, cid, seat)
+  local reply = client:route("channel.srv.mgr.sitdown"):response(
+    protocol.encode(protocol.SITDOWN_REQ, { cid = cid, seat = seat }))
+  return reply:decode(protocol.SITDOWN_RES)
+end
+
+--- Try to take `seat` and report the outcome instead of raising.
+---
+--- `ok` says whether the server accepted. A refusal comes back with the `ECode`
+--- in `code` and its name in `error` -- a locked seat answers
+--- `1500 SEAT_LOCKED` -- and an accepted seat also carries the seat the server
+--- granted.
+function M.take_seat(client, cid, seat)
+  local ok, decoded = pcall(M.sit, client, cid, seat)
+  if not ok then
+    local code = type(decoded) == "table" and decoded.code or nil
+    return {
+      ok = false,
+      seat = seat,
+      code = code,
+      error = code and M.SEAT_ERRORS[code] or nil,
+      message = type(decoded) == "table" and decoded.message or tostring(decoded),
+    }
+  end
+
+  local result = decoded.result or {}
+  local code = result.errcode or 0
+  return {
+    ok = code == 0,
+    seat = decoded.seat or seat,
+    code = code ~= 0 and code or nil,
+    error = code ~= 0 and M.SEAT_ERRORS[code] or nil,
+    message = result.errmsg,
+    forbid_age = decoded.forbid_age,
+  }
+end
+
+--- Leave the caller's own seat (`Channel.Standup`); returns the reply.
+---
+--- The app sends only the `cid`; a `uid` would ask the server to remove somebody
+--- else, which a guest gets `1003 NO_PERMIT` for.
+function M.stand(client, cid)
+  local reply = client:route("channel.srv.mgr.standup"):response(
+    protocol.encode(protocol.STANDUP_REQ, { cid = cid }))
+  return reply:decode(protocol.STANDUP_RES)
 end
 
 local function merge_header(base, extra)

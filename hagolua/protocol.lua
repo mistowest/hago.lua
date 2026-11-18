@@ -412,6 +412,30 @@ M.GET_STATUS_RES = def("net.ihago.channel.srv.mgr.GetStatusRes", function(m)
   m:add(10, "status", "message", { message = M.CHANNEL_STATUS, repeated = true })
 end)
 
+-- net.ihago.channel.srv.mgr.SitdownReq -- take a mic seat. The server answers
+-- `SEAT_LOCKED` (1500) for a seat whose status carries the lock bit.
+M.SITDOWN_REQ = def("net.ihago.channel.srv.mgr.SitdownReq", function(m)
+  m:add(1, "cid", "string")
+  m:add(2, "seat", "int")
+end)
+
+M.SITDOWN_RES = def("net.ihago.channel.srv.mgr.SitdownRes", function(m)
+  m:add(1, "result", "message", { message = M.RESULT })
+  m:add(10, "seat", "int")
+  m:add(11, "forbid_age", "bool")
+end)
+
+-- net.ihago.channel.srv.mgr.StandupReq -- leave the seat. The app sends only
+-- the `cid` for its own seat; a `uid` is the owner removing somebody else.
+M.STANDUP_REQ = def("net.ihago.channel.srv.mgr.StandupReq", function(m)
+  m:add(1, "cid", "string")
+  m:add(2, "uid", "int")
+end)
+
+M.STANDUP_RES = def("net.ihago.channel.srv.mgr.StandupRes", function(m)
+  m:add(1, "result", "message", { message = M.RESULT })
+end)
+
 -- net.ihago.channel.srv.mgr.GetOnlinesReq -- the uids currently in a channel.
 M.GET_ONLINES_REQ = def("net.ihago.channel.srv.mgr.GetOnlinesReq", function(m)
   m:add(1, "cid", "string")
