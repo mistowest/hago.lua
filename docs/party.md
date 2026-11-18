@@ -107,6 +107,7 @@ short ref — and returns one table with the header and the relationships:
 local data = hago.party.info(client, "<cid or ref>")
 print(data.cid, data.vcid, data.type)      -- both ids, "party" or "room"
 print(data.owner, data.online, data.locked)
+print(data.owner_vid, data.owner_nickname) -- the owner's short id and nickname
 
 for _, tag in ipairs(data.tags) do
   print(tag.text, tag.gid)                 -- the group behind the tag
@@ -119,6 +120,10 @@ end
 The `cid` → ref direction comes from `CInfo.ccute_info.vcid`, which
 `GetCInfo` already returns; the ref → `cid` direction stays on `GetCinfoByVCID`.
 A room carries `parent` (the party its `pid` points to) instead of `rooms`.
+
+The owner is the account's `uid`; `party.profile(client, uid)` reads the profile
+behind it, so `owner_vid` and `owner_nickname` are filled even when the owner is
+offline and outside `users`.
 
 The online list is on by default; `{ users = false }` skips it:
 
@@ -151,6 +156,7 @@ back to the number of uids returned by `GetOnlines`.
 | `party.status(client, cid)` | `GetStatus`: owner, `onlines` and seats |
 | `party.online_uids(client, cid)` | uids online (`GetOnlines`) |
 | `party.profiles(client, uids)` | profiles by uid (`GetUinfoByVer`) |
+| `party.profile(client, uid)` | profile for one uid, or `{}` when unknown |
 | `party.member_rows(client, cid, uids)` | roles by uid (`GetMembers`) |
 | `party.users(client, cid)` | online people with profile, role and seat |
 | `party.joined(client, uid)` | channels the account joined (`CInfo` list) |

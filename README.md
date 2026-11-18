@@ -234,15 +234,18 @@ it to `Channel.Enter`. `party.joined` lists the channels the account entered,
 `party.info` describes a party from either spelling — the canonical `cid` or
 the short ref — and returns identity (`cid`, `vcid`, name, `creator`/`owner`),
 type (`party`/`room`), passcode, online count, tags/groups and the relationships
-(the `parent` party of a room, or the `rooms` of a party). With
-`{ users = true }` (the default in the tool) it also lists the people online
-with profile, role and seat:
+(the `parent` party of a room, or the `rooms` of a party). The `owner` is the
+owner's `uid`, and `owner_vid`/`owner_nickname` carry the short id and the
+nickname, read from `GetUinfoByVer` — so the `vid` is there even when the owner
+is offline. With `{ users = true }` (the default in the tool) it also lists the
+people online with profile, role and seat:
 
 ```lua
 local data = hago.party.info(client, "<cid or ref>")
 print(data.cid, data.vcid, data.type, data.online)
+print(data.owner, data.owner_vid)
 for _, user in ipairs(data.users) do
-  print(user.uid, user.nickname, user.role_name)
+  print(user.uid, user.vid, user.nickname, user.role_name)
 end
 ```
 

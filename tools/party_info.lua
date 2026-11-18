@@ -107,6 +107,8 @@ print(string.format("nome     %s", show(data.name)))
 print(string.format("tipo     %s (%s)", data.type or "?", show(data.channel_type)))
 print(string.format("dono     %s", show(data.creator)))
 print(string.format("owner    %s", show(data.owner)))
+print(string.format("dono vid %s%s", show(data.owner_vid),
+  data.owner_nickname and ("  " .. tostring(data.owner_nickname)) or ""))
 print(string.format("online   %s", show(data.online)))
 if data.locked then
   print(string.format("senha    %s", show(data.password)))

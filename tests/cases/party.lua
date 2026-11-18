@@ -397,12 +397,19 @@ return {
           status = { { cid = CID, onlines = 12, owner = 42 } },
         })
       end,
+      ["uinfo.api.uinfo.get_uinfo_by_ver"] = function()
+        return reply_for(protocol.GET_UINFO_BY_VER_RES, {
+          infos = { { uid = 42, vid = 99, nickname = "Owner" } },
+        })
+      end,
     })
     local info = party.info(client, CID, { users = false })
     t.equal(info.cid, CID)
     t.equal(info.name, "Test Party")
     t.equal(info.type, "party")
     t.equal(info.owner, 42)
+    t.equal(info.owner_vid, 99)
+    t.equal(info.owner_nickname, "Owner")
     t.equal(info.password, "1234")
     t.equal(info.locked, true)
     t.equal(info.online, 12)

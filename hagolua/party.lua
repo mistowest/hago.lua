@@ -214,6 +214,21 @@ function M.profiles(client, uids)
   return out
 end
 
+--- Public profile for a single uid, or an empty table.
+---
+--- Best effort: a uid the server does not know, or a failed call, answers an
+--- empty table instead of raising.
+function M.profile(client, uid)
+  if uid == nil or uid == 0 then
+    return {}
+  end
+  local ok, known = pcall(M.profiles, client, { uid })
+  if not ok then
+    return {}
+  end
+  return known[uid] or {}
+end
+
 --- Member rows for `uids` (`Channel.GetMembers`), keyed by uid.
 ---
 --- The row carries `role` (see `ROLE_NAMES`) and the `online` flag; a room
@@ -324,6 +339,10 @@ end
 --- carries its `rooms`. `users` is the `party.users` list for this channel;
 --- pass `{ users = false }`, `{ rooms = false }` or `{ limit = N }` to tune it.
 --- `raw` keeps the merged `CInfo`.
+---
+--- The owner comes back as its `uid` plus `owner_vid` and `owner_nickname`
+--- from `party.profile`, so the short id is there even when the owner is
+--- offline and not in `users`.
 function M.info(client, ref, opts)
   opts = opts or {}
   local header = M.resolve(client, ref)
@@ -354,11 +373,15 @@ function M.info(client, ref, opts)
 
   local channel_type = cinfo.channel_type
   local ccute = cinfo.ccute_info or {}
+  local owner_uid = cinfo.owner or live_status.owner or 0
+  local owner_profile = M.profile(client, owner_uid)
   local out = {
     cid = cid,
     name = cinfo.name,
     creator = cinfo.creator,
-    owner = cinfo.owner or live_status.owner,
+    owner = owner_uid ~= 0 and owner_uid or nil,
+    owner_vid = owner_profile.vid,
+    owner_nickname = owner_profile.nickname,
     channel_type = channel_type,
     type = M.CHANNEL_TYPES[channel_type],
     pid = cinfo.pid,

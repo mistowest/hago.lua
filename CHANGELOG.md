@@ -9,6 +9,8 @@
   (`GetCInfoList`). `party.users` lists who is online with profile, role and
   seat, from `GetStatus` + `GetOnlines` + `GetUinfoByVer` + `GetMembers`;
   `party.status`, `online_uids`, `profiles` and `member_rows` are the pieces.
+  The owner is its `uid`, with `owner_vid` and `owner_nickname` resolved through
+  `party.profile`, so the short id comes back even when the owner is offline.
   `tools/party_info.lua` prints the whole card (`--json` for the raw table).
   `biz.CInfo` now declares `owner` (tag 4), `is_private` (20), `official` (21)
   and `tags` (42, with `biz.Tag.gid` at 30), and `biz.UserInfo` gained the
