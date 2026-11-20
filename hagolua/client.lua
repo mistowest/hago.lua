@@ -22,12 +22,16 @@ local Rpc = {}
 Rpc.__index = Rpc
 
 --- Fire the RPC and return the transport payload untouched.
-function Rpc:raw(body)
+---
+--- `headers` adds to the routing headers, which is how the big-emoji calls
+--- select a room (`hago-room-id`).
+function Rpc:raw(body, headers)
   return self.client.transport:rpc({
     service = self.service,
     method = self.method,
     module = self.module,
     body = body or "",
+    headers = headers,
   })
 end
 

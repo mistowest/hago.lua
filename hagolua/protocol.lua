@@ -627,6 +627,133 @@ M.IM_SEC_TYPE = {
   none = 0, text = 1, image = 2, audio = 3, video = 4, music = 5, activity = 6,
 }
 
+-- `biz.IMSecType.IST_RAND_EMOJI` -- a big-emoji chat section. The app maps it
+-- to its `BigFaceMsg`; `content` names the face and its draw bounds,
+-- `extention` carries the drawn values.
+M.IM_SEC_RAND_EMOJI = 3000
+
+-- Big emoji: dice, coin, slot machine and roulette.
+--
+-- `net.ihago.room.api.bigemoji` replies without a `common.Result` envelope, so
+-- each response carries its own fields. The room is selected by the
+-- `hago-room-id` header; without it the server still answers, but `cid` comes
+-- back empty and nothing reaches a room.
+--
+-- The value is drawn by the server: `SendRequest` has no field for it, and
+-- `SendResponse.bcinfo.random_vals[].rand_val` (`result_N.png`) is what the
+-- client renders. The same applies to the roulette index.
+M.BIGEMOJI_RANDOM_VAL = def("net.ihago.room.api.bigemoji.RandomVal", function(m)
+  m:add(1, "key", "string")
+  m:add(2, "lowerbound", "int")
+  m:add(3, "upperbound", "int")
+end)
+
+M.BIGEMOJI_EMOJI_INFO = def("net.ihago.room.api.bigemoji.EmojiInfo", function(m)
+  m:add(1, "id", "string")
+  m:add(2, "name", "string")
+  m:add(3, "thumbnail", "string")
+  m:add(4, "svga_url", "string")
+  m:add(5, "md5", "string")
+  m:add(6, "available", "bool")
+  m:add(9, "random_vals", "message", { message = M.BIGEMOJI_RANDOM_VAL, repeated = true })
+  m:add(11, "tab_type", "int")
+  m:add(12, "tab_id", "int")
+  m:add(37, "sound_icon_url", "string")
+end)
+
+M.BIGEMOJI_TAB_INFO = def("net.ihago.room.api.bigemoji.TabInfo", function(m)
+  m:add(1, "tab_id", "int")
+  m:add(2, "icon_url", "string")
+  m:add(3, "red_point_version", "int")
+  m:add(4, "tab_type", "int")
+  m:add(5, "emojis", "message", { message = M.BIGEMOJI_EMOJI_INFO, repeated = true })
+  m:add(11, "buy_link", "string")
+  m:add(12, "is_offline", "bool")
+  m:add(13, "theme_id", "int")
+end)
+
+M.BIGEMOJI_GET_TAB_LIST_RES = def("net.ihago.room.api.bigemoji.GetTabListRes", function(m)
+  m:add(1, "result", "message", { message = M.RESULT })
+  m:add(10, "version", "string")
+  m:add(11, "new_material", "bool")
+  m:add(12, "new_get", "bool")
+  m:add(14, "tabs", "message", { message = M.BIGEMOJI_TAB_INFO, repeated = true })
+  m:add(21, "cur_svr_time", "int")
+end)
+
+-- Map entries (`extra`): repeated message with `key` at 1 and `value` at 2,
+-- the standard protobuf map encoding.
+M.BIGEMOJI_EXTRA_ENTRY = def("net.ihago.room.api.bigemoji.SendRequest.ExtraEntry", function(m)
+  m:add(1, "key", "string")
+  m:add(2, "value", "string")
+end)
+
+M.BIGEMOJI_SEND_REQ = def("net.ihago.room.api.bigemoji.SendRequest", function(m)
+  m:add(1, "id", "string")
+  m:add(2, "extra", "message", { message = M.BIGEMOJI_EXTRA_ENTRY, repeated = true })
+end)
+
+M.BIGEMOJI_BC_RANDOM_VAL = def("net.ihago.room.api.bigemoji.BCRandomVal", function(m)
+  m:add(1, "key", "string")
+  m:add(2, "rand_val", "string")
+end)
+
+M.BIGEMOJI_BC_INFO = def("net.ihago.room.api.bigemoji.BCInfo", function(m)
+  m:add(1, "id", "string")
+  m:add(2, "from_uid", "int")
+  m:add(3, "random_vals", "message", { message = M.BIGEMOJI_BC_RANDOM_VAL, repeated = true })
+  m:add(4, "extra", "message", { message = M.BIGEMOJI_EXTRA_ENTRY, repeated = true })
+  m:add(6, "cid", "string")
+end)
+
+M.BIGEMOJI_SEND_RES = def("net.ihago.room.api.bigemoji.SendResponse", function(m)
+  m:add(1, "code", "int")
+  m:add(2, "message", "string")
+  m:add(3, "bcinfo", "message", { message = M.BIGEMOJI_BC_INFO })
+end)
+
+M.BIGEMOJI_ERROR = def("net.ihago.room.api.bigemoji.Error", function(m)
+  m:add(1, "code", "int")
+  m:add(2, "tips", "string")
+end)
+
+M.BIGEMOJI_ROULETTE_ITEM = def("net.ihago.room.api.bigemoji.RouletteItem", function(m)
+  m:add(1, "type", "int")
+  m:add(2, "url", "string")
+  m:add(3, "num", "int")
+end)
+
+M.BIGEMOJI_ROULETTE_CONFIG = def("net.ihago.room.api.bigemoji.RouletteConfig", function(m)
+  m:add(1, "template", "int")
+  m:add(2, "items", "message", { message = M.BIGEMOJI_ROULETTE_ITEM, repeated = true })
+end)
+
+M.BIGEMOJI_GET_ROULETTE_CONFIG_REQ = def("net.ihago.room.api.bigemoji.GetRouletteConfigRequest", function(m)
+  m:add(1, "template", "int")
+end)
+
+M.BIGEMOJI_GET_ROULETTE_CONFIG_RES = def("net.ihago.room.api.bigemoji.GetRouletteConfigResponse", function(m)
+  m:add(1, "err", "message", { message = M.BIGEMOJI_ERROR })
+  m:add(2, "config", "message", { message = M.BIGEMOJI_ROULETTE_CONFIG })
+end)
+
+M.BIGEMOJI_SEND_ROULETTE_REQ = def("net.ihago.room.api.bigemoji.SendRouletteRequest", function(m)
+  m:add(1, "template", "int")
+end)
+
+M.BIGEMOJI_SEND_ROULETTE_RES = def("net.ihago.room.api.bigemoji.SendRouletteResponse", function(m)
+  m:add(1, "err", "message", { message = M.BIGEMOJI_ERROR })
+  m:add(2, "index", "int")
+  m:add(3, "text", "string")
+  m:add(4, "config", "message", { message = M.BIGEMOJI_ROULETTE_CONFIG })
+end)
+
+-- RouletteItem.type values.
+M.BIGEMOJI_ROULETTE_TYPE = {
+  [0] = "none", [1] = "gift", [2] = "scene", [3] = "imitate", [4] = "sing",
+}
+
+
 M.GROUP_TYPE = { none = 0, game = 1 }
 
 M.YMICRO_SERVICE_HEADER = "X-Ymicro-Api-Service-Name"

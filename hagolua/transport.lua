@@ -61,6 +61,9 @@ function Transport:rpc(spec)
     [protocol.YMICRO_SERVICE_HEADER] = spec.service or "",
     [protocol.YMICRO_METHOD_HEADER] = method,
   })
+  for name, value in pairs(spec.headers or {}) do
+    headers[name] = value
+  end
 
   local ok, reply = pcall(core.post, self.host .. config.DISPATCH_PATH, spec.body or "", headers, self.timeout_ms)
   if not ok then
