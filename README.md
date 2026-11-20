@@ -262,6 +262,30 @@ luajit tools/party_info.lua <cid|ref> --json
 luajit tools/send_msg.lua --to <ref|link|cid> --text "hello"
 ```
 
+### Emojis e roleta
+
+`BigEmoji.Send` manda os emojis de sorteio da party — dado (`touzi`), moeda
+(`yingbi`) e caça-níquel (`laohuji`) — e `BigEmoji.SendRoulette` gira a roleta.
+A sala vai no header `hago-room-id`; o valor é sorteado pelo servidor e volta em
+`bcinfo.random_vals[].rand_val` (`result_N.png`). O pedido não tem campo para
+escolher a face:
+
+```sh
+luajit tools/send_emoji.lua --to <ref> --emoji touzi
+luajit tools/send_emoji.lua --to <ref> --emoji yingbi --emoji touzi
+luajit tools/send_emoji.lua --to <ref> --roulette
+luajit tools/send_emoji.lua --catalog
+```
+
+O app ignora o broadcast de emoji cujo `from_uid` é a própria conta, então um
+`Send` puro não aparece no chat de quem enviou. Por isso o tool também publica
+uma seção `IST_RAND_EMOJI` (tipo 3000) — é ela que faz o emoji aparecer,
+inclusive na mesma conta. `--no-chat` mantém só o RPC.
+
+Atenção: o servidor **re-sorteia** o valor dessa seção antes de entregá-la, e a
+resposta de `Channel.SendMsg` só ecoa o que foi enviado. O valor que aparece no
+chat não é necessariamente o `rand_val` devolvido por `BigEmoji.Send`.
+
 ### Mic seats
 
 `party.seats` reads the seat map from `Channel.GetStatus` and splits it into
@@ -403,6 +427,7 @@ tools/login.lua              login CLI
 tools/session.lua            show/check the saved session
 tools/realtime.lua           watch the realtime channel of a party
 tools/send_msg.lua           party message CLI
+tools/send_emoji.lua         big-emoji CLI (dice, coin, slot) and the roulette
 tools/party_info.lua         party card CLI (cid or ref, with the people online)
 tools/seats.lua              seat map CLI (list, probe a blocked/open seat)
 tools/level_rewards.lua      level task list/claim CLI

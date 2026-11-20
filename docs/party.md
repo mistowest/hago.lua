@@ -265,6 +265,47 @@ the `msgid` and the message text, which makes the tool easy to script.
 
 The same flow, as a runnable file, is in `examples/send_party.lua`.
 
+## Emojis e roleta
+
+`BigEmoji.Send` manda dado (`touzi`), moeda (`yingbi`) e caça-níquel
+(`laohuji`); `BigEmoji.SendRoulette` gira a roleta. O módulo
+(`net.ihago.room.api.bigemoji`) responde **sem** o envelope `common.Result`, e
+a sala vai no header `hago-room-id` — sem ele o servidor ainda responde, mas
+`bcinfo.cid` volta vazio e o sorteio não fica anexado a nenhuma sala.
+
+O valor é sorteado pelo servidor: `SendRequest` só tem `id` e `extra` (a chave
+`1` é o id de cliente), e o resultado chega em
+`bcinfo.random_vals[].rand_val` (`result_N.png`). A roleta segue a mesma ideia:
+`SendRouletteRequest` só tem `template`, e a resposta traz `index` e `text`.
+
+```sh
+luajit tools/send_emoji.lua --to <ref> --emoji touzi
+luajit tools/send_emoji.lua --to <ref> --emoji yingbi --emoji laohuji --json
+luajit tools/send_emoji.lua --to <ref> --roulette        # template 1
+luajit tools/send_emoji.lua --catalog
+luajit tools/send_emoji.lua --roulette-config
+```
+
+O app descarta o broadcast (`EmojiPush`/`BCInfo`) quando `from_uid` é a própria
+conta (`FacePresenter`), então o `Send` sozinho não aparece no chat de quem
+enviou. Por isso o tool também publica uma seção `IST_RAND_EMOJI` (tipo 3000),
+que o app transforma no mesmo balão de emoji:
+
+- `content` — `{"faceId":"<id>","randoms":[{"key":"…","lowerbound":N,"upperbound":M}]}`
+- `extention` — `{"result":["{\"key\":\"…\",\"rand_val\":N}"]}` (aqui o valor é int, não `result_N.png`)
+
+O servidor **re-sorteia** o `rand_val` dessa seção antes de entregar; a
+resposta de `Channel.SendMsg` só ecoa o pedido. Seções enviadas com valores
+fora dos limites chegam dentro deles:
+
+| envio | recebido pelo app |
+| --- | --- |
+| `touzi`, `rand_val=9` (limite 1..6) | `6` |
+| `yingbi`, `rand_val=7` (limite 1..2) | `1` |
+
+Ou seja: o emoji aparece, mas o valor do chat é um segundo sorteio, não o
+`rand_val` do `Send`. `--no-chat` mantém só o RPC.
+
 ## Reading what came back
 
 Replies are protobuf, and the specs live in `hagolua.protocol`. The decoded
