@@ -624,6 +624,16 @@ function M.joined(client, uid, opts)
   return reply:decode(protocol.GET_USER_JOINED_RES).cinfos or {}
 end
 
+--- The channel `uid` is in right now (`Channel.GetCurrentRoomInfo`).
+---
+--- A uid that is in a room answers `cid`, `room_name`, `on_lines` and
+--- `owner`; one that is not answers the `result` only, so `cid` is the test.
+function M.current_room(client, uid)
+  local reply = client:route("channel.srv.mgr.get_current_room_info"):response(
+    protocol.encode(protocol.GET_CURRENT_ROOM_INFO_REQ, { uid = tonumber(uid) }))
+  return reply:decode(protocol.GET_CURRENT_ROOM_INFO_RES)
+end
+
 --- Resolve a profile's short `vid` to its long `uid`.
 ---
 --- The app shows `vid` on profiles and in share links; channel calls address

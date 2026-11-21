@@ -451,6 +451,23 @@ M.GET_ONLINES_RES = def("net.ihago.channel.srv.mgr.GetOnlinesRes", function(m)
   m:add(11, "vip_uids", "int", { repeated = true, packed = true })
 end)
 
+-- net.ihago.channel.srv.mgr.GetCurrentRoomInfo -- the party/room a uid is in
+-- right now. A uid that is not in a channel answers the result only, with no
+-- `cid`; `on_lines` counts the people in that room and `owner` is the room
+-- owner's uid.
+M.GET_CURRENT_ROOM_INFO_REQ = def("net.ihago.channel.srv.mgr.GetCurrentRoomInfoReq", function(m)
+  m:add(1, "uid", "int")
+end)
+
+M.GET_CURRENT_ROOM_INFO_RES = def("net.ihago.channel.srv.mgr.GetCurrentRoomInfoRes", function(m)
+  m:add(1, "result", "message", { message = M.RESULT })
+  m:add(2, "cid", "string")
+  m:add(3, "room_name", "string")
+  m:add(4, "is_video", "bool")
+  m:add(5, "on_lines", "int")
+  m:add(6, "owner", "int")
+end)
+
 -- net.ihago.channel.srv.mgr.GetMembersReq -- member rows for specific uids.
 M.GET_MEMBERS_REQ = def("net.ihago.channel.srv.mgr.GetMembersReq", function(m)
   m:add(1, "cid", "string")

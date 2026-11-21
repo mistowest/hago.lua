@@ -631,4 +631,41 @@ return {
     t.equal(seen.cid, ROOM_CID)
     t.equal(seen.uid, nil)
   end,
+
+  ["current_room sends the uid and reads the room"] = function(t)
+    local seen
+    local client = client_with({
+      ["channel.srv.mgr.get_current_room_info"] = function(body)
+        seen = protocol.decode(protocol.GET_CURRENT_ROOM_INFO_REQ, body)
+        return reply_for(protocol.GET_CURRENT_ROOM_INFO_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+          cid = ROOM_CID,
+          room_name = "Boa noite",
+          on_lines = 4,
+          owner = 7,
+          is_video = true,
+        })
+      end,
+    })
+    local room = party.current_room(client, 42)
+    t.equal(seen.uid, 42, "uid on the request")
+    t.equal(room.cid, ROOM_CID, "cid")
+    t.equal(room.room_name, "Boa noite", "name")
+    t.equal(room.on_lines, 4, "online")
+    t.equal(room.owner, 7, "owner")
+    t.equal(room.is_video, true, "video")
+  end,
+
+  ["current_room answers without a cid when the uid is idle"] = function(t)
+    local client = client_with({
+      ["channel.srv.mgr.get_current_room_info"] = function()
+        return reply_for(protocol.GET_CURRENT_ROOM_INFO_RES, {
+          result = { errcode = 0, magic = protocol.MAGIC },
+        })
+      end,
+    })
+    local room = party.current_room(client, 42)
+    t.equal(room.cid, nil, "no cid")
+    t.equal(room.result.magic, protocol.MAGIC, "still a success")
+  end,
 }
