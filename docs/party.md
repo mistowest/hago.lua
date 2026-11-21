@@ -265,18 +265,19 @@ the `msgid` and the message text, which makes the tool easy to script.
 
 The same flow, as a runnable file, is in `examples/send_party.lua`.
 
-## Emojis e roleta
+## Big emoji and the roulette
 
-`BigEmoji.Send` manda dado (`touzi`), moeda (`yingbi`) e caça-níquel
-(`laohuji`); `BigEmoji.SendRoulette` gira a roleta. O módulo
-(`net.ihago.room.api.bigemoji`) responde **sem** o envelope `common.Result`, e
-a sala vai no header `hago-room-id` — sem ele o servidor ainda responde, mas
-`bcinfo.cid` volta vazio e o sorteio não fica anexado a nenhuma sala.
+`BigEmoji.Send` posts dice (`touzi`), coin (`yingbi`) and slot machine
+(`laohuji`); `BigEmoji.SendRoulette` spins the roulette. The module
+(`net.ihago.room.api.bigemoji`) answers **without** the `common.Result`
+envelope, and the room rides in the `hago-room-id` header — without it the
+server still answers, but `bcinfo.cid` comes back empty and the draw is not
+attached to any room.
 
-O valor é sorteado pelo servidor: `SendRequest` só tem `id` e `extra` (a chave
-`1` é o id de cliente), e o resultado chega em
-`bcinfo.random_vals[].rand_val` (`result_N.png`). A roleta segue a mesma ideia:
-`SendRouletteRequest` só tem `template`, e a resposta traz `index` e `text`.
+The server draws the value: `SendRequest` has only `id` and `extra` (key `1` is
+the client id), and the result arrives in `bcinfo.random_vals[].rand_val`
+(`result_N.png`). The roulette follows the same idea: `SendRouletteRequest` has
+only `template`, and the reply carries `index` and `text`.
 
 ```sh
 luajit tools/send_emoji.lua --to <ref> --emoji touzi
@@ -286,25 +287,52 @@ luajit tools/send_emoji.lua --catalog
 luajit tools/send_emoji.lua --roulette-config
 ```
 
-O app descarta o broadcast (`EmojiPush`/`BCInfo`) quando `from_uid` é a própria
-conta (`FacePresenter`), então o `Send` sozinho não aparece no chat de quem
-enviou. Por isso o tool também publica uma seção `IST_RAND_EMOJI` (tipo 3000),
-que o app transforma no mesmo balão de emoji:
+The app discards the broadcast (`EmojiPush`/`BCInfo`) when `from_uid` is the
+account itself (`FacePresenter`), so a bare `Send` shows nothing in the sender's
+chat. The tool therefore also posts an `IST_RAND_EMOJI` (type 3000) section,
+which the app turns into the same emoji bubble:
 
 - `content` — `{"faceId":"<id>","randoms":[{"key":"…","lowerbound":N,"upperbound":M}]}`
-- `extention` — `{"result":["{\"key\":\"…\",\"rand_val\":N}"]}` (aqui o valor é int, não `result_N.png`)
+- `extention` — `{"result":["{\"key\":\"…\",\"rand_val\":N}"]}` (here the value is an int, not `result_N.png`)
 
-O servidor **re-sorteia** o `rand_val` dessa seção antes de entregar; a
-resposta de `Channel.SendMsg` só ecoa o pedido. Seções enviadas com valores
-fora dos limites chegam dentro deles:
+The server **re-draws** that section's `rand_val` before delivering it; the
+`Channel.SendMsg` reply only echoes the request. Sections sent with values
+outside the bounds arrive inside them:
 
-| envio | recebido pelo app |
+| sent | seen by the app |
 | --- | --- |
-| `touzi`, `rand_val=9` (limite 1..6) | `6` |
-| `yingbi`, `rand_val=7` (limite 1..2) | `1` |
+| `touzi`, `rand_val=9` (bounds 1..6) | `6` |
+| `yingbi`, `rand_val=7` (bounds 1..2) | `1` |
 
-Ou seja: o emoji aparece, mas o valor do chat é um segundo sorteio, não o
-`rand_val` do `Send`. `--no-chat` mantém só o RPC.
+In other words: the emoji shows up, but the chat value is a second draw, not the
+`rand_val` from `Send`. `--no-chat` keeps the RPC only.
+
+## Where a user is right now
+
+`Channel.GetCurrentRoomInfo` takes a `uid` and answers with the channel that
+account is in at this moment — `cid`, `room_name`, `on_lines` (how many people
+are there), `owner` and `is_video`. A uid that is not in a channel answers the
+`result` only, with no `cid`:
+
+```lua
+local room = hago.party.current_room(client, 17213942706)
+if room.cid then
+  print(room.room_name, room.cid, room.on_lines)
+end
+```
+
+The number the app shows on profiles and in share links is the short `vid`, not
+the `uid`; `party.uid_from_vid` converts between them. The tool below asks with
+the number as a uid first and, when that finds no room, resolves it as a `vid`
+and asks again:
+
+```sh
+luajit tools/current_room.lua 482579534
+luajit tools/current_room.lua 17213942706 --json
+```
+
+`--json` prints `input`, `read_as` (`uid`/`vid`), `uid`, `vid`, `nickname`,
+`cid`, `room_name`, `on_lines`, `owner` and `is_video`.
 
 ## Reading what came back
 

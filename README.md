@@ -233,7 +233,7 @@ A locked party takes a passcode: `hago.party.password(client, cid)` reads it
 with `Channel.GetCInfoDynamic`, and `open_party(..., { password = … })` forwards
 it to `Channel.Enter`. `party.joined` lists the channels the account entered,
 `party.leave` leaves one and `party.uid_from_vid` resolves a profile's short
-`vid`.
+`vid`. `party.current_room` answers the channel a uid is in right now.
 
 `party.info` describes a party from either spelling — the canonical `cid` or
 the short ref — and returns identity (`cid`, `vcid`, name, `creator`/`owner`),
@@ -262,13 +262,13 @@ luajit tools/party_info.lua <cid|ref> --json
 luajit tools/send_msg.lua --to <ref|link|cid> --text "hello"
 ```
 
-### Emojis e roleta
+### Big emoji and the roulette
 
-`BigEmoji.Send` manda os emojis de sorteio da party — dado (`touzi`), moeda
-(`yingbi`) e caça-níquel (`laohuji`) — e `BigEmoji.SendRoulette` gira a roleta.
-A sala vai no header `hago-room-id`; o valor é sorteado pelo servidor e volta em
-`bcinfo.random_vals[].rand_val` (`result_N.png`). O pedido não tem campo para
-escolher a face:
+`BigEmoji.Send` posts the party draw emoji — dice (`touzi`), coin (`yingbi`) and
+slot machine (`laohuji`) — and `BigEmoji.SendRoulette` spins the roulette. The
+room rides in the `hago-room-id` header; the server draws the value and returns
+it in `bcinfo.random_vals[].rand_val` (`result_N.png`). The request has no field
+to choose the face:
 
 ```sh
 luajit tools/send_emoji.lua --to <ref> --emoji touzi
@@ -277,14 +277,40 @@ luajit tools/send_emoji.lua --to <ref> --roulette
 luajit tools/send_emoji.lua --catalog
 ```
 
-O app ignora o broadcast de emoji cujo `from_uid` é a própria conta, então um
-`Send` puro não aparece no chat de quem enviou. Por isso o tool também publica
-uma seção `IST_RAND_EMOJI` (tipo 3000) — é ela que faz o emoji aparecer,
-inclusive na mesma conta. `--no-chat` mantém só o RPC.
+The app drops the emoji broadcast when `from_uid` is the account itself, so a
+bare `Send` shows nothing in the sender's chat. The tool therefore also posts an
+`IST_RAND_EMOJI` (type 3000) section — that is what makes the emoji appear, even
+on the same account. `--no-chat` keeps the RPC only.
 
-Atenção: o servidor **re-sorteia** o valor dessa seção antes de entregá-la, e a
-resposta de `Channel.SendMsg` só ecoa o que foi enviado. O valor que aparece no
-chat não é necessariamente o `rand_val` devolvido por `BigEmoji.Send`.
+Note: the server **re-draws** that section's value before delivering it, and the
+`Channel.SendMsg` reply only echoes what was sent. The value in the chat is not
+necessarily the `rand_val` returned by `BigEmoji.Send`.
+
+### Where a user is right now
+
+`Channel.GetCurrentRoomInfo` takes a `uid` and answers with the channel that
+account is in at this moment — `cid`, `room_name`, `on_lines` (how many people
+are there), `owner` and `is_video`. A uid that is not in a channel answers the
+`result` only, with no `cid`; that is how "not in a room" is told apart from an
+error:
+
+```lua
+local room = hago.party.current_room(client, 17213942706)
+print(room.cid, room.room_name, room.on_lines)
+```
+
+The number the app shows on profiles and in share links is the short `vid`, not
+the `uid`; `party.uid_from_vid` converts between them. The tool asks with the
+number as a uid first and, when that finds no room, resolves it as a `vid` and
+asks again:
+
+```sh
+luajit tools/current_room.lua 482579534           # vid
+luajit tools/current_room.lua 17213942706 --json  # uid
+```
+
+`--json` prints `input`, `read_as` (`uid`/`vid`), `uid`, `vid`, `nickname`,
+`cid`, `room_name`, `on_lines`, `owner` and `is_video`.
 
 ### Mic seats
 
@@ -427,6 +453,7 @@ tools/login.lua              login CLI
 tools/session.lua            show/check the saved session
 tools/realtime.lua           watch the realtime channel of a party
 tools/send_msg.lua           party message CLI
+tools/current_room.lua       the room a uid/vid is in right now
 tools/send_emoji.lua         big-emoji CLI (dice, coin, slot) and the roulette
 tools/party_info.lua         party card CLI (cid or ref, with the people online)
 tools/seats.lua              seat map CLI (list, probe a blocked/open seat)
