@@ -334,6 +334,21 @@ luajit tools/current_room.lua 17213942706 --json
 `--json` prints `input`, `read_as` (`uid`/`vid`), `uid`, `vid`, `nickname`,
 `cid`, `room_name`, `on_lines`, `owner` and `is_video`.
 
+`tools/user_party.lua` joins that read with `party.info`: it finds the user's
+room and, when there is one, prints the party card (owner, passcode, tags,
+parent party, rooms and who is online) together with the user's own role and
+mic seat. It stays read-only — nothing is entered or changed:
+
+```sh
+luajit tools/user_party.lua 482579534
+luajit tools/user_party.lua 17215247464 --json
+luajit tools/user_party.lua 17215247464 --no-users
+```
+
+The JSON carries `user`, `room` and, when there is a room, `party` and
+`position` (`role`, `role_name`, `seat`, `online`, `owner`). With no room,
+`party` and `position` are absent.
+
 ## Reading what came back
 
 Replies are protobuf, and the specs live in `hagolua.protocol`. The decoded

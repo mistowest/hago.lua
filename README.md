@@ -312,6 +312,21 @@ luajit tools/current_room.lua 17213942706 --json  # uid
 `--json` prints `input`, `read_as` (`uid`/`vid`), `uid`, `vid`, `nickname`,
 `cid`, `room_name`, `on_lines`, `owner` and `is_video`.
 
+`tools/user_party.lua` joins that read with `party.info`: it finds the user's
+room and, when there is one, prints the party card (owner, passcode, tags,
+parent party, rooms and who is online) together with the user's own role and
+mic seat. It stays read-only — nothing is entered or changed:
+
+```sh
+luajit tools/user_party.lua 482579534
+luajit tools/user_party.lua 17215247464 --json
+luajit tools/user_party.lua 17215247464 --no-users   # card without the online list
+```
+
+The JSON carries `user`, `room` and, when there is a room, `party` and
+`position` (`role`, `role_name`, `seat`, `online`, `owner`). With no room,
+`party` and `position` are absent.
+
 ### Mic seats
 
 `party.seats` reads the seat map from `Channel.GetStatus` and splits it into
@@ -454,6 +469,7 @@ tools/session.lua            show/check the saved session
 tools/realtime.lua           watch the realtime channel of a party
 tools/send_msg.lua           party message CLI
 tools/current_room.lua       the room a uid/vid is in right now
+tools/user_party.lua         user, room and party card in one report
 tools/send_emoji.lua         big-emoji CLI (dice, coin, slot) and the roulette
 tools/party_info.lua         party card CLI (cid or ref, with the people online)
 tools/seats.lua              seat map CLI (list, probe a blocked/open seat)
